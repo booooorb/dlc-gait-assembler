@@ -64,21 +64,24 @@ class DeepLabCutController:
             or self.view.terminal_controller._is_process_running()
         ):
             return
-        prepare = partial(self.view.environment.prepare_command, DEEPLABCUT_CHECK_COMMAND, self.view._cwd)
-        worker = DeepLabCutJobWorker(self.view.environment.new_session(), prepare, self.view)
+        execute = partial(self.view.environment.run_command, DEEPLABCUT_CHECK_COMMAND, self.view._cwd, echo=False)
+        worker = DeepLabCutJobWorker(self.view.environment.new_session(), execute, self.view)
         self.view._probe_process = worker
-        worker.completed.connect(lambda result: self._finish_probe(result.returncode == 0))
-        worker.failed.connect(lambda _message: self._finish_probe(False))
+        worker.completed.connect(lambda result: self._finish_probe(result.returncode == 0, result.output))
+        worker.failed.connect(lambda message: self._finish_probe(False, message))
         worker.finished.connect(worker.deleteLater)
         self.view.status_presenter._set_status("Checking", "other")
         self.view.status_presenter._set_progress_busy("Checking for DeepLabCut…")
         self.view.status_presenter._sync_environment_buttons()
         worker.start()
 
-    def _finish_probe(self, available):
+    def _finish_probe(self, available, diagnostic):
         self.view._probe_process = None
         if not self.view._released:
             self._set_deeplabcut_available(available)
+            if not available and not self.view.terminal_controller._is_process_running():
+                self.view._terminal.append_output(f"\nDeepLabCut check failed.\n{diagnostic.strip()}\n")
+                self.view._terminal.append_prompt(self.view._cwd)
 
 
 DEEPLABCUT_DOCS_URL = "https://deeplabcut.github.io/DeepLabCut/"

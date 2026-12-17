@@ -17,21 +17,14 @@
 # If "False" is printed, PyTorch (and thus DeepLabCut) cannot access your GPU. For
 # more information, see: https://pytorch.org/get-started/locally/
 #
-# install: conda env create -f DEEPLABCUT.yaml
-# update:  conda env update -f DEEPLABCUT.yaml
+# The app installs and verifies the DeepLabCut Python package after creating this environment.
 name: DEEPLABCUT
 channels:
   - conda-forge
-  - defaults
+  - nodefaults
 dependencies:
   - python=3.10
   - pip
   - ipython
   - jupyter
   - ffmpeg
-  - pyside6
-  - pip:
-    - torch
-    - torchvision
-    - --pre
-    - deeplabcut[gui,modelzoo,wandb]

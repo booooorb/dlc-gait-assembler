@@ -12,6 +12,7 @@ from dlc_gait_assembly.runway.manual.deeplabcut.business.deeplabcut_environment_
 )
 from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure.deeplabcut_conda_commands import (
     DEEPLABCUT_LAUNCH_CODE,
+    DEEPLABCUT_PIP_ARGUMENTS,
     DEEPLABCUT_PROBE_CODE,
     deeplabcut_environment_file,
     deeplabcut_install_arguments,
@@ -34,18 +35,30 @@ class DeepLabCutEnvironmentAdapter:
         self.cwd = self.folders.root
 
     def prepare(self, command, cwd):
-        windows = sys.platform.startswith("win")
-        if command in {DEEPLABCUT_LAUNCH_COMMAND, DEEPLABCUT_CHECK_COMMAND}:
-            code = DEEPLABCUT_LAUNCH_CODE if command == DEEPLABCUT_LAUNCH_COMMAND else DEEPLABCUT_PROBE_CODE
-            arguments = deeplabcut_python_arguments("-c", code, platform=sys.platform, shell="/bin/zsh")
-            display = subprocess.list2cmdline(arguments) if windows else deeplabcut_run_display("-c", code)
-        elif command == DEEPLABCUT_INSTALL_COMMAND:
+        if command == DEEPLABCUT_INSTALL_COMMAND:
             if not self.installable:
                 raise FileNotFoundError(f"DeepLabCut environment file was not found at {self.recipe}.")
-            display, arguments = deeplabcut_install_arguments(self.recipe, platform=sys.platform)
-        else:
-            display = command
-            arguments = ("cmd.exe", "/d", "/s", "/c", command) if windows else ("/bin/zsh", "-lc", command)
+            bootstrap = deeplabcut_install_arguments(self.recipe, platform=sys.platform)
+            if bootstrap is not None:
+                display, arguments = bootstrap
+                yield display, ExternalCommand(arguments, cwd)
+            yield self._python_command(DEEPLABCUT_PIP_ARGUMENTS, cwd)
+            yield self._python_command(("-c", DEEPLABCUT_PROBE_CODE), cwd)
+            return
+        if command in {DEEPLABCUT_LAUNCH_COMMAND, DEEPLABCUT_CHECK_COMMAND}:
+            code = DEEPLABCUT_LAUNCH_CODE if command == DEEPLABCUT_LAUNCH_COMMAND else DEEPLABCUT_PROBE_CODE
+            yield self._python_command(("-c", code), cwd)
+            return
+        windows = sys.platform.startswith("win")
+        arguments = ("cmd.exe", "/d", "/s", "/c", command) if windows else ("/bin/zsh", "-lc", command)
+        yield command, ExternalCommand(arguments, cwd)
+
+    def _python_command(self, python_arguments, cwd):
+        arguments = deeplabcut_python_arguments(*python_arguments, platform=sys.platform, shell="/bin/zsh")
+        display = (
+            subprocess.list2cmdline(arguments) if sys.platform.startswith("win")
+            else deeplabcut_run_display(*python_arguments)
+        )
         return display, ExternalCommand(arguments, cwd)
 
     def change_directory(self, command, cwd):

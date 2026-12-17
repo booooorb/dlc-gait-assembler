@@ -2,8 +2,6 @@
 
 from functools import partial
 
-from PySide6.QtCore import QTimer
-
 import dlc_gait_assembly.shared.client.theme.theme_application_state as theme
 from dlc_gait_assembly.runway.manual.deeplabcut.business.deeplabcut_environment_use_cases import (
     DEEPLABCUT_CHECK_COMMAND,
@@ -32,8 +30,8 @@ class DeepLabCutTerminalController:
         if command == "cd" or command.startswith("cd "):
             self._change_directory(command)
             return
-        prepare = partial(self.view.environment.prepare_command, command, self.view._cwd)
-        worker = DeepLabCutJobWorker(self.view.environment.new_session(), prepare, self.view, terminal_command=command)
+        execute = partial(self.view.environment.run_command, command, self.view._cwd)
+        worker = DeepLabCutJobWorker(self.view.environment.new_session(), execute, self.view)
         self.view._process, self.view._running_command = worker, command
         worker.output_received.connect(self.view._terminal.append_output)
         worker.completed.connect(self._on_process_finished)
@@ -76,6 +74,8 @@ class DeepLabCutTerminalController:
         self.view._process = None
         self.view._running_command = None
         self.view.status_presenter._set_running(False)
+        if completed_command in {DEEPLABCUT_INSTALL_COMMAND, DEEPLABCUT_CHECK_COMMAND}:
+            self.view.controller._set_deeplabcut_available(result.returncode == 0)
         if result.returncode == 0:
             self.view.status_presenter._set_progress_done("Command complete")
             if completed_command == DEEPLABCUT_LAUNCH_COMMAND:
@@ -92,8 +92,6 @@ class DeepLabCutTerminalController:
             self.view.launch_button.setIcon(interface_icon("play", theme.PRIMARY_TEXT))
             self.view.install_button.setIcon(interface_icon("download", theme.TEXT))
         self.view._terminal.append_prompt(self.view._cwd)
-        if completed_command in {DEEPLABCUT_INSTALL_COMMAND, DEEPLABCUT_CHECK_COMMAND}:
-            QTimer.singleShot(0, self.view.controller._check_deeplabcut_available)
 
     def _interrupt_process(self):
         if self.view._process is not None:

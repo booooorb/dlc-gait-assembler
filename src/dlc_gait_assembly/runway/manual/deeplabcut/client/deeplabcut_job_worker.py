@@ -8,18 +8,14 @@ class DeepLabCutJobWorker(QThread):
     completed = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, session, prepare_command, parent=None, *, terminal_command=None):
+    def __init__(self, session, execute, parent=None):
         super().__init__(parent)
         self.session = session
-        self.prepare_command = prepare_command
-        self.terminal_command = terminal_command
+        self.execute = execute
 
     def run(self):
         try:
-            display, command = self.prepare_command()
-            if self.terminal_command is not None and display != self.terminal_command:
-                self.output_received.emit(display + "\n")
-            self.completed.emit(self.session.run(command, self.output_received.emit))
+            self.completed.emit(self.execute(self.session, self.output_received.emit))
         except Exception as exc:
             self.failed.emit(str(exc))
 

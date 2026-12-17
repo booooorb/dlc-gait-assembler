@@ -14,8 +14,11 @@ from dlc_gait_assembly.shared.infrastructure.packaged_resource_reader import res
 
 DEEPLABCUT_ENV_NAME = "DEEPLABCUT"
 DEEPLABCUT_ENVIRONMENT_FILE = "DEEPLABCUT.yaml"
-DEEPLABCUT_PROBE_CODE = "from deeplabcut import analyze_videos"
+DEEPLABCUT_PROBE_CODE = "from deeplabcut import analyze_videos; print('DeepLabCut is ready.')"
 DEEPLABCUT_LAUNCH_CODE = "from deeplabcut import launch_dlc; launch_dlc()"
+DEEPLABCUT_PIP_ARGUMENTS = (
+    "-m", "pip", "install", "--no-input", "--no-user", "deeplabcut[gui,modelzoo,wandb]~=3.0.3"
+)
 # The manual workspace contains a deeplabcut output folder Python can import as a namespace package.
 DEEPLABCUT_PYTHON_OPTIONS = ("-I", "-u")
 POSIX_CONDA_PROFILE_CANDIDATES = (
@@ -111,11 +114,15 @@ def windows_conda_executable() -> str:
 
 def deeplabcut_install_arguments(
     environment_file: Path, platform: str | None = None
-) -> tuple[str, tuple[str, ...]]:
+) -> tuple[str, tuple[str, ...]] | None:
     environment_file = Path(environment_file).expanduser().resolve()
     if is_windows(platform):
         conda = windows_conda_executable()
         prefix = windows_deeplabcut_prefix(conda)
+        # Most failed installs already have Python and pip. Repair the Python packages directly.
+        if prefix is not None and (prefix / "python.exe").is_file():
+            if (prefix / "Lib" / "site-packages" / "pip" / "__main__.py").is_file():
+                return None
         action = "create" if prefix is None else "update"
         target = ("-n", DEEPLABCUT_ENV_NAME) if prefix is None else ("-p", str(prefix))
         arguments = ("env", action, *target, "-f", str(environment_file))
