@@ -1,10 +1,12 @@
-"""Construct quoted platform-specific Conda environment and DeepLabCut launch commands."""
+"""Resolve the DeepLabCut interpreter and construct Conda commands."""
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -12,6 +14,10 @@ from dlc_gait_assembly.shared.infrastructure.packaged_resource_reader import res
 
 DEEPLABCUT_ENV_NAME = "DEEPLABCUT"
 DEEPLABCUT_ENVIRONMENT_FILE = "DEEPLABCUT.yaml"
+DEEPLABCUT_PROBE_CODE = "from deeplabcut import analyze_videos"
+DEEPLABCUT_LAUNCH_CODE = "from deeplabcut import launch_dlc; launch_dlc()"
+# The manual workspace contains a deeplabcut output folder Python can import as a namespace package.
+DEEPLABCUT_PYTHON_OPTIONS = ("-I", "-u")
 POSIX_CONDA_PROFILE_CANDIDATES = (
     "$HOME/anaconda3/etc/profile.d/conda.sh",
     "$HOME/miniconda3/etc/profile.d/conda.sh",
@@ -35,33 +41,56 @@ def deeplabcut_environment_file(project_root: Path) -> Path:
     return resource_path("environments", "DEEPLABCUT.yaml")
 
 
-def deeplabcut_probe_command(platform: str | None = None) -> str:
-    return conda_command(
-        f"run -n {DEEPLABCUT_ENV_NAME} --no-capture-output python -c {python_import_probe(platform)}", platform=platform
-    )
-
-
-def deeplabcut_launch_command(platform: str | None = None) -> str:
-    return conda_command(f"run -n {DEEPLABCUT_ENV_NAME} --no-capture-output python -u -m deeplabcut", platform=platform)
-
-
 def deeplabcut_analysis_arguments(
     script_path: Path, request_path: Path, platform: str | None = None
 ) -> tuple[str, ...]:
-    arguments = (
-        "run",
-        "-n",
-        DEEPLABCUT_ENV_NAME,
-        "--no-capture-output",
-        "python",
-        "-u",
+    return deeplabcut_python_arguments(
         str(script_path.expanduser().resolve()),
         "--run-request",
         str(request_path.expanduser().resolve()),
+        platform=platform,
     )
+
+
+def deeplabcut_python_arguments(
+    *arguments: str, platform: str | None = None, shell: str = "/bin/bash"
+) -> tuple[str, ...]:
     if is_windows(platform):
-        return (windows_conda_executable(), *arguments)
-    return ("/bin/bash", "-lc", conda_command(shlex.join(arguments), platform=platform))
+        conda = windows_conda_executable()
+        prefix = windows_deeplabcut_prefix(conda)
+        python = prefix / "python.exe" if prefix is not None else None
+        if python is None or not python.is_file():
+            raise FileNotFoundError(
+                "Could not find Python in the DEEPLABCUT environment. Run install-dlc in the DeepLabCut console."
+            )
+        # Keep Conda activation for DLLs and environment variables, and bypass Windows PATH lookup for Python.
+        return (
+            conda, "run", "-p", str(prefix), "--no-capture-output", str(python), *DEEPLABCUT_PYTHON_OPTIONS, *arguments
+        )
+    return (shell, "-lc", posix_conda_command(deeplabcut_run_display(*arguments)))
+
+
+def windows_deeplabcut_prefix(conda: str) -> Path | None:
+    try:
+        result = subprocess.run(
+            [conda, "info", "--json"],
+            capture_output=True,
+            encoding="utf-8",
+            timeout=15,
+            check=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        envs_dirs = json.loads(result.stdout)["envs_dirs"]
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or exc.stdout or str(exc)).strip()
+        raise RuntimeError(f"Conda could not list its environment directories.\n{detail}") from exc
+    except (subprocess.TimeoutExpired, ValueError, KeyError) as exc:
+        raise RuntimeError(f"Conda could not list its environment directories. {exc}") from exc
+    for envs_dir in envs_dirs:
+        prefix = Path(envs_dir) / DEEPLABCUT_ENV_NAME
+        if prefix.is_dir():
+            return prefix
+    return None
 
 
 def windows_conda_executable() -> str:
@@ -80,65 +109,34 @@ def windows_conda_executable() -> str:
     raise RuntimeError("Conda could not be found. Launch the app from a prompt with the gait-assembler environment active.")
 
 
-def deeplabcut_install_command(environment_file: Path, platform: str | None = None) -> str:
+def deeplabcut_install_arguments(
+    environment_file: Path, platform: str | None = None
+) -> tuple[str, tuple[str, ...]]:
     environment_file = Path(environment_file).expanduser().resolve()
-    file_argument = quote_path(environment_file, platform=platform)
+    if is_windows(platform):
+        conda = windows_conda_executable()
+        prefix = windows_deeplabcut_prefix(conda)
+        action = "create" if prefix is None else "update"
+        target = ("-n", DEEPLABCUT_ENV_NAME) if prefix is None else ("-p", str(prefix))
+        arguments = ("env", action, *target, "-f", str(environment_file))
+        return subprocess.list2cmdline(("conda", *arguments)), (conda, *arguments)
+    file_argument = shlex.quote(str(environment_file))
     create_args = f"env create -f {file_argument}"
     update_args = f"env update -f {file_argument}"
-    return conda_create_or_update_command(create_args, update_args, platform=platform)
+    display = f"conda {create_args} || conda {update_args}"
+    return display, ("/bin/zsh", "-lc", posix_conda_command(display))
 
 
-def deeplabcut_launch_display_command() -> str:
-    return f"conda run -n {DEEPLABCUT_ENV_NAME} --no-capture-output python -u -m deeplabcut"
+def deeplabcut_run_display(*python_arguments: str) -> str:
+    command = ("conda", "run", "-n", DEEPLABCUT_ENV_NAME, "--no-capture-output", "python")
+    return shlex.join((*command, *DEEPLABCUT_PYTHON_OPTIONS, *python_arguments))
 
 
-def deeplabcut_install_display_command(environment_file: Path) -> str:
-    return f"conda env create -f {quote_path(Path(environment_file).expanduser().resolve())}"
-
-
-def conda_command(conda_args: str, platform: str | None = None) -> str:
-    if is_windows(platform):
-        return " || ".join(windows_conda_attempts(conda_args))
-    return f"{posix_conda_initialization_command()}; conda {conda_args}"
-
-
-def conda_create_or_update_command(create_args: str, update_args: str, platform: str | None = None) -> str:
-    if is_windows(platform):
-        attempts = [
-            f"conda {create_args} || conda {update_args}",
-            *[
-                f'if exist "{candidate}" (call "{candidate}" {create_args} || call "{candidate}" {update_args})'
-                for candidate in WINDOWS_CONDA_BAT_CANDIDATES
-            ],
-        ]
-        return " || ".join(attempts)
-    return f"{posix_conda_initialization_command()}; conda {create_args} || conda {update_args}"
-
-
-def windows_conda_attempts(conda_args: str) -> list[str]:
-    return [
-        f"conda {conda_args}",
-        *[f'if exist "{candidate}" call "{candidate}" {conda_args}' for candidate in WINDOWS_CONDA_BAT_CANDIDATES],
-    ]
-
-
-def posix_conda_initialization_command() -> str:
+def posix_conda_command(command: str) -> str:
     source_attempts = " || ".join(
         f'{{ [ -f "{candidate}" ] && . "{candidate}"; }}' for candidate in POSIX_CONDA_PROFILE_CANDIDATES
     )
-    return f"command -v conda >/dev/null 2>&1 || {{ {source_attempts}; }}"
-
-
-def python_import_probe(platform: str | None) -> str:
-    if is_windows(platform):
-        return '"import deeplabcut"'
-    return shlex.quote("import deeplabcut")
-
-
-def quote_path(path: Path, platform: str | None = None) -> str:
-    if is_windows(platform):
-        return f'"{path}"'
-    return shlex.quote(str(path))
+    return f"command -v conda >/dev/null 2>&1 || {{ {source_attempts}; }}; {command}"
 
 
 def is_windows(platform: str | None) -> bool:

@@ -41,8 +41,8 @@ jobs:
           python -m pip install $wheel
       - name: Open and verify the installed Windows interface
         run: python -I .github/scripts/verify_installed_ui.py --output release-screenshots
-      - name: Check application behavior and architecture on Windows
-        run: python -m pytest -q tests/app tests/architecture
+      - name: Check application behavior, DeepLabCut integration, and architecture on Windows
+        run: python -m pytest -q tests/app tests/architecture tests/runway/manual/deeplabcut
       - name: Save distributions and Windows screenshots
         if: always()
         uses: actions/upload-artifact@v7

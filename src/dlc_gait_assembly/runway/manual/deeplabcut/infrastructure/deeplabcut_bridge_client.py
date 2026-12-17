@@ -65,7 +65,10 @@ def run_bridge_request(
                 else "exited with code 0 without returning an output manifest"
             )
             output = completed.output.strip() or "(no output received)"
-            raise RuntimeError(f"{failure_label} {reason}.\nProcess output:\n{output}")
+            message = f"{failure_label} {reason}."
+            if "ModuleNotFoundError: No module named 'deeplabcut'" in output:
+                message += "\nRun install-dlc in the DeepLabCut console, then resume the run."
+            raise RuntimeError(f"{message}\nProcess output:\n{output}")
         result = json.loads(result_path.read_text(encoding="utf-8"))
         progress_parser.finish()
         return result

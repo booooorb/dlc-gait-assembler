@@ -1,5 +1,7 @@
 """Connect terminal commands and command-session events to DeepLabCut presentation state."""
 
+from functools import partial
+
 from PySide6.QtCore import QTimer
 
 import dlc_gait_assembly.shared.client.theme.theme_application_state as theme
@@ -30,15 +32,8 @@ class DeepLabCutTerminalController:
         if command == "cd" or command.startswith("cd "):
             self._change_directory(command)
             return
-        try:
-            display, request = self.view.environment.prepare_command(command, self.view._cwd)
-        except (OSError, ValueError) as exc:
-            self.view._terminal.append_output(str(exc) + "\n")
-            self.view._terminal.append_prompt(self.view._cwd)
-            return
-        if display != command:
-            self.view._terminal.append_output(display + "\n")
-        worker = DeepLabCutJobWorker(self.view.environment.new_session(), request, self.view)
+        prepare = partial(self.view.environment.prepare_command, command, self.view._cwd)
+        worker = DeepLabCutJobWorker(self.view.environment.new_session(), prepare, self.view, terminal_command=command)
         self.view._process, self.view._running_command = worker, command
         worker.output_received.connect(self.view._terminal.append_output)
         worker.completed.connect(self._on_process_finished)
@@ -50,7 +45,7 @@ class DeepLabCutTerminalController:
             if command == DEEPLABCUT_INSTALL_COMMAND
             else "Checking for DeepLabCut…"
             if command == DEEPLABCUT_CHECK_COMMAND
-            else f"Running {display}"
+            else f"Running {command}"
         )
         self.view.status_presenter._set_progress_busy(progress)
         worker.start()

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 
@@ -62,8 +64,8 @@ class DeepLabCutController:
             or self.view.terminal_controller._is_process_running()
         ):
             return
-        (_display, command) = self.view.environment.prepare_command(DEEPLABCUT_CHECK_COMMAND, self.view._cwd)
-        worker = DeepLabCutJobWorker(self.view.environment.new_session(), command, self.view)
+        prepare = partial(self.view.environment.prepare_command, DEEPLABCUT_CHECK_COMMAND, self.view._cwd)
+        worker = DeepLabCutJobWorker(self.view.environment.new_session(), prepare, self.view)
         self.view._probe_process = worker
         worker.completed.connect(lambda result: self._finish_probe(result.returncode == 0))
         worker.failed.connect(lambda _message: self._finish_probe(False))

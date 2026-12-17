@@ -1,27 +1,26 @@
 from __future__ import annotations
 
+import json
 import shlex
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
 
+from dlc_gait_assembly.runway.manual.deeplabcut.business.deeplabcut_environment_use_cases import (
+    DEEPLABCUT_CHECK_COMMAND,
+    DEEPLABCUT_LAUNCH_COMMAND,
+)
 from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure import (
     deeplabcut_conda_commands,
     deeplabcut_environment_adapter,
 )
 from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure.deeplabcut_conda_commands import (
     deeplabcut_analysis_arguments,
-)
-from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure.deeplabcut_conda_commands import (
     deeplabcut_environment_file,
+    deeplabcut_install_arguments,
 )
-from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure.deeplabcut_conda_commands import (
-    deeplabcut_install_command,
-)
-from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure.deeplabcut_conda_commands import (
-    deeplabcut_launch_command,
-)
-from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure.deeplabcut_conda_commands import deeplabcut_probe_command
 from dlc_gait_assembly.shared.infrastructure.packaged_resource_reader import resource_path
 
 
@@ -33,7 +32,7 @@ def test_deeplabcut_environment_recipe_is_packaged(tmp_path):
 
 def test_deeplabcut_install_command_accepts_explicit_recipe(tmp_path):
     environment_file = tmp_path / "imports" / "DEEPLABCUT.yaml"
-    command = deeplabcut_install_command(environment_file, platform="darwin")
+    _display, (_shell, _flag, command) = deeplabcut_install_arguments(environment_file, platform="darwin")
     quoted_path = shlex.quote(str(environment_file.resolve()))
     assert f"conda env create -f {quoted_path}" in command
     assert f"conda env update -f {quoted_path}" in command
@@ -53,11 +52,23 @@ def test_windows_terminal_cd_preserves_backslashes_and_spaces(tmp_path, monkeypa
     assert adapter.change_directory(command, tmp_path) == target.resolve()
 
 
-def test_deeplabcut_probe_and_launch_commands_use_named_conda_env():
-    assert "conda run -n DEEPLABCUT" in deeplabcut_probe_command(platform="darwin")
-    assert "python -c 'import deeplabcut'" in deeplabcut_probe_command(platform="darwin")
-    assert "conda run -n DEEPLABCUT" in deeplabcut_launch_command(platform="darwin")
-    assert "python -u -m deeplabcut" in deeplabcut_launch_command(platform="darwin")
+@pytest.fixture
+def windows_conda(tmp_path, monkeypatch):
+    conda = tmp_path / "Miniforge installation" / "conda.exe"
+    conda.parent.mkdir()
+    conda.touch()
+    monkeypatch.setenv("CONDA_EXE", str(conda))
+    envs_dir = tmp_path / "Custom environments"
+    prefix = envs_dir / "DEEPLABCUT"
+
+    def conda_info(arguments, **kwargs):
+        assert arguments == [str(conda), "info", "--json"]
+        return subprocess.CompletedProcess(arguments, 0, json.dumps({"envs_dirs": [str(envs_dir)]}))
+
+    monkeypatch.setattr(deeplabcut_conda_commands, "subprocess", SimpleNamespace(
+        run=conda_info, list2cmdline=subprocess.list2cmdline
+    ))
+    return conda, prefix
 
 
 def test_deeplabcut_analysis_command_runs_request_in_named_environment(tmp_path):
@@ -66,29 +77,73 @@ def test_deeplabcut_analysis_command_runs_request_in_named_environment(tmp_path)
     shell, flag, command = deeplabcut_analysis_arguments(script, request, platform="darwin")
     assert (shell, flag) == ("/bin/bash", "-lc")
     assert "conda run -n DEEPLABCUT" in command
-    assert f"python -u {shlex.quote(str(script.resolve()))} --run-request {shlex.quote(str(request.resolve()))}" in command
+    assert f"python -I -u {shlex.quote(str(script.resolve()))} --run-request {shlex.quote(str(request.resolve()))}" in command
 
 
-def test_windows_deeplabcut_analysis_passes_paths_to_the_active_conda_executable(tmp_path, monkeypatch):
-    conda = tmp_path / "Miniforge installation" / "conda.exe"
-    conda.parent.mkdir()
-    conda.touch()
-    monkeypatch.setenv("CONDA_EXE", str(conda))
+def test_windows_deeplabcut_analysis_uses_explicit_environment_python(tmp_path, windows_conda):
+    conda, prefix = windows_conda
+    prefix.mkdir(parents=True)
+    python = prefix / "python.exe"
+    python.touch()
     script = tmp_path / "pipeline bridge.py"
     request = tmp_path / "request file.json"
 
     assert deeplabcut_analysis_arguments(script, request, platform="win32") == (
         str(conda),
         "run",
-        "-n",
-        "DEEPLABCUT",
+        "-p",
+        str(prefix),
         "--no-capture-output",
-        "python",
+        str(python),
+        "-I",
         "-u",
         str(script.resolve()),
         "--run-request",
         str(request.resolve()),
     )
+
+
+def test_windows_deeplabcut_analysis_requires_python_in_target_environment(tmp_path, windows_conda):
+    _, prefix = windows_conda
+    prefix.mkdir(parents=True)
+    with pytest.raises(FileNotFoundError, match="install-dlc"):
+        deeplabcut_analysis_arguments(tmp_path / "bridge.py", tmp_path / "request.json", platform="win32")
+
+
+def test_windows_probe_excludes_workspace_deeplabcut_folder(tmp_path, monkeypatch, windows_conda):
+    (tmp_path / "deeplabcut").mkdir()
+    conda, prefix = windows_conda
+    prefix.mkdir(parents=True)
+    python = prefix / "python.exe"
+    python.touch()
+    monkeypatch.setattr(deeplabcut_environment_adapter, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(
+        deeplabcut_environment_adapter, "manual_pipeline_output_folders", lambda: SimpleNamespace(root=tmp_path)
+    )
+    adapter = deeplabcut_environment_adapter.DeepLabCutEnvironmentAdapter()
+    _, probe = adapter.prepare(DEEPLABCUT_CHECK_COMMAND, tmp_path)
+    _, launch = adapter.prepare(DEEPLABCUT_LAUNCH_COMMAND, tmp_path)
+
+    conda_run = (str(conda), "run", "-p", str(prefix), "--no-capture-output", str(python), "-I", "-u", "-c")
+    assert probe.arguments == (*conda_run, "from deeplabcut import analyze_videos")
+    assert launch.arguments == (*conda_run, "from deeplabcut import launch_dlc; launch_dlc()")
+    # Emulate the environment's Python with no site packages installed.
+    result = subprocess.run(
+        [sys.executable, "-S", *probe.arguments[6:]], cwd=probe.cwd, capture_output=True, text=True
+    )
+    assert result.returncode != 0
+    assert "No module named 'deeplabcut'" in result.stderr
+
+
+def test_windows_deeplabcut_install_creates_or_repairs_with_the_same_conda(tmp_path, windows_conda):
+    conda, prefix = windows_conda
+    recipe = tmp_path / "App files" / "DEEPLABCUT.yaml"
+    _, create = deeplabcut_install_arguments(recipe, platform="win32")
+    assert create == (str(conda), "env", "create", "-n", "DEEPLABCUT", "-f", str(recipe.resolve()))
+
+    prefix.mkdir(parents=True)
+    _, repair = deeplabcut_install_arguments(recipe, platform="win32")
+    assert repair == (str(conda), "env", "update", "-p", str(prefix), "-f", str(recipe.resolve()))
 
 
 def test_windows_conda_executable_can_use_a_condabin_path(tmp_path, monkeypatch):
