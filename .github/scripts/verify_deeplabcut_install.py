@@ -14,6 +14,7 @@ from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure.deeplabcut_conda_
     DEEPLABCUT_ENV_NAME,
     deeplabcut_python_arguments,
     windows_conda_executable,
+    windows_deeplabcut_prefix,
 )
 from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure.deeplabcut_environment_adapter import (
     DeepLabCutEnvironmentAdapter,
@@ -28,20 +29,24 @@ def log(message):
 def main():
     with TemporaryDirectory(prefix="gait-dlc-install-", ignore_cleanup_errors=True) as temporary:
         root = Path(temporary)
-        os.environ["CONDA_ENVS_PATH"] = str(root / "Conda environments")
+        envs_dir = root / "Conda environments"
+        prefix = envs_dir / DEEPLABCUT_ENV_NAME
+        os.environ["CONDA_ENVS_PATH"] = str(envs_dir)
         os.environ["DLC_GAIT_WORKSPACE"] = str(root / "Workspace")
         os.environ["CONDA_EXE"] = str(Path(os.environ["CONDA"]) / "Scripts" / "conda.exe")
         adapter = DeepLabCutEnvironmentAdapter()
         environment = DeepLabCutEnvironmentUseCases(adapter)
         session = environment.new_session()
+        conda = windows_conda_executable()
         bootstrap = ExternalCommand(
             (
-                windows_conda_executable(), "create", "--yes", "--override-channels", "-c", "conda-forge",
-                "-n", DEEPLABCUT_ENV_NAME, "python=3.10", "pip",
+                conda, "create", "--yes", "--override-channels", "-c", "conda-forge",
+                "-p", str(prefix), "python=3.10", "pip",
             ),
             adapter.cwd,
         )
         assert session.run(bootstrap, log).returncode == 0
+        assert windows_deeplabcut_prefix(conda) == prefix
 
         def run(command):
             return environment.run_command(command, adapter.cwd, session, log)
