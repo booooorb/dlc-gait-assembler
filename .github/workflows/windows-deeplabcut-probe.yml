@@ -16,23 +16,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - name: Reproduce the incomplete DeepLabCut environment
-        shell: pwsh
-        run: |
-          $env:CONDA_EXE = Join-Path $env:CONDA 'Scripts\conda.exe'
-          $env:CONDA_ENVS_PATH = Join-Path $env:RUNNER_TEMP 'DLC independent environments'
-          $env:PYTHONPATH = Join-Path $PWD 'src'
-          $env:DLC_GAIT_WORKSPACE = Join-Path $env:RUNNER_TEMP 'DLC Workspace'
-          & $env:CONDA_EXE create --yes --override-channels -c conda-forge -n DEEPLABCUT python=3.10 pip
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          @'
-          from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure.deeplabcut_environment_adapter import DeepLabCutEnvironmentAdapter
-          env = DeepLabCutEnvironmentAdapter()
-          for action in ('check-dlc', 'install-dlc', 'check-dlc'):
-              display, command = env.prepare(action, env.cwd)
-              print(display, flush=True)
-              result = env.session().run(command, lambda line: print(line, end='', flush=True))
-              print(f'{action}: {result.returncode}', flush=True)
-          raise SystemExit(result.returncode)
-          '@ | python -u -
-          exit $LASTEXITCODE
+      - name: Install the app
+        run: python -m pip install .
+      - name: Repair and import DeepLabCut
+        run: python -I .github/scripts/verify_deeplabcut_install.py
