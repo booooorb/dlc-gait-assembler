@@ -10,7 +10,9 @@ import pytest
 
 from dlc_gait_assembly.runway.manual.deeplabcut.business.deeplabcut_environment_use_cases import (
     DEEPLABCUT_CHECK_COMMAND,
+    DEEPLABCUT_INSTALL_COMMAND,
     DEEPLABCUT_LAUNCH_COMMAND,
+    DeepLabCutEnvironmentUseCases,
 )
 from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure import (
     deeplabcut_conda_commands,
@@ -22,6 +24,7 @@ from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure.deeplabcut_conda_
     deeplabcut_install_arguments,
 )
 from dlc_gait_assembly.shared.infrastructure.packaged_resource_reader import resource_path
+from dlc_gait_assembly.shared.business.external_command_contracts import ExternalCommandResult
 
 
 def test_deeplabcut_environment_recipe_is_packaged(tmp_path):
@@ -121,11 +124,11 @@ def test_windows_probe_excludes_workspace_deeplabcut_folder(tmp_path, monkeypatc
         deeplabcut_environment_adapter, "manual_pipeline_output_folders", lambda: SimpleNamespace(root=tmp_path)
     )
     adapter = deeplabcut_environment_adapter.DeepLabCutEnvironmentAdapter()
-    _, probe = adapter.prepare(DEEPLABCUT_CHECK_COMMAND, tmp_path)
-    _, launch = adapter.prepare(DEEPLABCUT_LAUNCH_COMMAND, tmp_path)
+    ((_, probe),) = adapter.prepare(DEEPLABCUT_CHECK_COMMAND, tmp_path)
+    ((_, launch),) = adapter.prepare(DEEPLABCUT_LAUNCH_COMMAND, tmp_path)
 
     conda_run = (str(conda), "run", "-p", str(prefix), "--no-capture-output", str(python), "-I", "-u", "-c")
-    assert probe.arguments == (*conda_run, "from deeplabcut import analyze_videos")
+    assert probe.arguments == (*conda_run, deeplabcut_conda_commands.DEEPLABCUT_PROBE_CODE)
     assert launch.arguments == (*conda_run, "from deeplabcut import launch_dlc; launch_dlc()")
     # Emulate the environment's Python with no site packages installed.
     result = subprocess.run(
@@ -144,6 +147,39 @@ def test_windows_deeplabcut_install_creates_or_repairs_with_the_same_conda(tmp_p
     prefix.mkdir(parents=True)
     _, repair = deeplabcut_install_arguments(recipe, platform="win32")
     assert repair == (str(conda), "env", "update", "-p", str(prefix), "-f", str(recipe.resolve()))
+
+
+@pytest.mark.parametrize("pip_exit", [0, 1])
+def test_windows_repair_installs_into_existing_python_before_checking(tmp_path, monkeypatch, windows_conda, pip_exit):
+    conda, prefix = windows_conda
+    pip_module = prefix / "Lib" / "site-packages" / "pip" / "__main__.py"
+    pip_module.parent.mkdir(parents=True)
+    pip_module.touch()
+    python = prefix / "python.exe"
+    python.touch()
+    monkeypatch.setattr(deeplabcut_environment_adapter, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(
+        deeplabcut_environment_adapter, "manual_pipeline_output_folders", lambda: SimpleNamespace(root=tmp_path)
+    )
+    environment = DeepLabCutEnvironmentUseCases(deeplabcut_environment_adapter.DeepLabCutEnvironmentAdapter())
+    executed = []
+
+    def run(command, output):
+        executed.append(command.arguments)
+        return ExternalCommandResult(pip_exit if len(executed) == 1 else 0, "")
+
+    result = environment.run_command(
+        DEEPLABCUT_INSTALL_COMMAND, tmp_path, SimpleNamespace(run=run), lambda _: None
+    )
+
+    conda_run = (str(conda), "run", "-p", str(prefix), "--no-capture-output", str(python), "-I", "-u")
+    assert executed[0] == (*conda_run, *deeplabcut_conda_commands.DEEPLABCUT_PIP_ARGUMENTS)
+    assert "--no-user" in executed[0]
+    assert result.returncode == pip_exit
+    if pip_exit:
+        assert len(executed) == 1
+    else:
+        assert executed[1:] == [(*conda_run, "-c", deeplabcut_conda_commands.DEEPLABCUT_PROBE_CODE)]
 
 
 def test_windows_conda_executable_can_use_a_condabin_path(tmp_path, monkeypatch):

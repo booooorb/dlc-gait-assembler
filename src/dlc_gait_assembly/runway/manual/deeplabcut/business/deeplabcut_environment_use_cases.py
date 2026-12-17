@@ -9,8 +9,14 @@ class DeepLabCutEnvironmentUseCases:
     def __init__(self, environment):
         self.environment = environment
 
-    def prepare_command(self, command, cwd):
-        return self.environment.prepare(command, cwd)
+    def run_command(self, command, cwd, session, output, *, echo=True):
+        for display, request in self.environment.prepare(command, cwd):
+            if echo and display != command:
+                output(display + "\n")
+            result = session.run(request, output)
+            if result.returncode:
+                return result
+        return result
 
     def change_directory(self, command, cwd):
         return self.environment.change_directory(command, cwd)
