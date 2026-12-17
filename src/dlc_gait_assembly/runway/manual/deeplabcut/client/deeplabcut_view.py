@@ -31,7 +31,6 @@ class DeepLabCutWidget(QWidget):
         self._running_command: str | None = None
         self._deeplabcut_available = False
         self._manual_outputs = environment.environment.folders
-        self._environment_file = environment.environment.recipe
         self._installable = environment.environment.installable
         self._cwd = environment.environment.cwd
         self._build_ui()
@@ -95,11 +94,11 @@ class DeepLabCutWidget(QWidget):
             self.outputs_button, "Open the manual pipeline folders for analyzed data, labeled videos, and gait results."
         )
         toolbar_layout.addWidget(self.outputs_button)
-        self.install_button = QPushButton("Install DeepLabCut")
+        self.install_button = QPushButton("Install or Repair DeepLabCut")
         self.install_button.setObjectName("InstallButton")
         set_tooltip(
             self.install_button,
-            f"Install DeepLabCut from {self._environment_file.name} from the packaged environment recipe.",
+            "Install DeepLabCut or repair an existing DEEPLABCUT environment.",
             "Ctrl+I",
         )
         toolbar_layout.addWidget(self.install_button)

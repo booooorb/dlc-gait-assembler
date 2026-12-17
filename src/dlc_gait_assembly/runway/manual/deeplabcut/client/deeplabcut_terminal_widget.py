@@ -34,7 +34,7 @@ class TerminalPane(QPlainTextEdit):
         self.clear()
         self.appendPlainText("DeepLabCut terminal")
         self.appendPlainText(
-            "Use install-dlc to create the DEEPLABCUT environment, activate-dlc to launch, check-dlc to detect it, clear to reset, cd to change folders, Ctrl+C to interrupt."
+            "Use install-dlc to install or repair DeepLabCut, activate-dlc to launch, check-dlc to verify the installation, clear to reset, cd to change folders, Ctrl+C to interrupt."
         )
         self.append_prompt(cwd)
 

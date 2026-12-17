@@ -149,8 +149,10 @@ def test_windows_deeplabcut_install_creates_or_repairs_with_the_same_conda(tmp_p
     assert repair == (str(conda), "env", "update", "-p", str(prefix), "-f", str(recipe.resolve()))
 
 
-@pytest.mark.parametrize("pip_exit", [0, 1])
-def test_windows_repair_installs_into_existing_python_before_checking(tmp_path, monkeypatch, windows_conda, pip_exit):
+@pytest.mark.parametrize(("pip_exit", "probe_exit"), [(0, 0), (1, 0), (0, 1)])
+def test_windows_repair_installs_into_existing_python_before_checking(
+    tmp_path, monkeypatch, windows_conda, pip_exit, probe_exit
+):
     conda, prefix = windows_conda
     pip_module = prefix / "Lib" / "site-packages" / "pip" / "__main__.py"
     pip_module.parent.mkdir(parents=True)
@@ -166,7 +168,7 @@ def test_windows_repair_installs_into_existing_python_before_checking(tmp_path, 
 
     def run(command, output):
         executed.append(command.arguments)
-        return ExternalCommandResult(pip_exit if len(executed) == 1 else 0, "")
+        return ExternalCommandResult(pip_exit if len(executed) == 1 else probe_exit, "")
 
     result = environment.run_command(
         DEEPLABCUT_INSTALL_COMMAND, tmp_path, SimpleNamespace(run=run), lambda _: None
@@ -175,7 +177,7 @@ def test_windows_repair_installs_into_existing_python_before_checking(tmp_path, 
     conda_run = (str(conda), "run", "-p", str(prefix), "--no-capture-output", str(python), "-I", "-u")
     assert executed[0] == (*conda_run, *deeplabcut_conda_commands.DEEPLABCUT_PIP_ARGUMENTS)
     assert "--no-user" in executed[0]
-    assert result.returncode == pip_exit
+    assert result.returncode == (pip_exit or probe_exit)
     if pip_exit:
         assert len(executed) == 1
     else:

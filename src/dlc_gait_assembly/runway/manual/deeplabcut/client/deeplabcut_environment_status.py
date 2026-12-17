@@ -22,7 +22,7 @@ class DeepLabCutEnvironmentStatus:
         self.view.install_button.setText(
             "Installing..."
             if running and self.view._running_command == DEEPLABCUT_INSTALL_COMMAND
-            else "Install DeepLabCut"
+            else "Install or Repair DeepLabCut"
         )
         if running:
             self._set_status("Running", "running")
