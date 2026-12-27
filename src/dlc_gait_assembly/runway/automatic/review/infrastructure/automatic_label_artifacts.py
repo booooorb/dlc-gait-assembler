@@ -9,10 +9,10 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
-import yaml
 
 from dlc_gait_assembly.runway.automatic.review.business.automatic_label_correction import marker_columns
 from dlc_gait_assembly.runway.manual.deeplabcut.infrastructure.deeplabcut_project_reader import (
+    read_project_yaml,
     resolve_deeplabcut_config,
 )
 from dlc_gait_assembly.shared.infrastructure.coordinate_csv_codec import write_dlc_csv
@@ -40,7 +40,7 @@ def load_label_artifacts(source):
     raw = read_dlc_h5(raw_path)[0] if raw_path.is_file() else table
     if not table.index.equals(pd.RangeIndex(len(table))) or not raw.index.equals(pd.RangeIndex(len(raw))):
         raise ValueError(f"{source.csv.name} does not have one ordered row per video frame.")
-    config = yaml.safe_load(resolve_deeplabcut_config(source.model).read_text(encoding="utf-8"))
+    config = read_project_yaml(windows_filesystem_path(resolve_deeplabcut_config(source.model)))
     offset = (int(config["x1"]), int(config["y1"])) if config.get("cropping", False) else (0, 0)
     return table, raw, offset
 

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from collections import Counter
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import yaml
 
@@ -48,7 +50,8 @@ def resolve_deeplabcut_config(model_path: str | Path) -> Path:
 
 
 def is_refined_config(path):
-    return path.name.startswith("config.gait-refinement-") and path.suffix == ".yaml"
+    name = path.name.casefold()
+    return name.startswith("config.gait-refinement-") and name.endswith(".yaml")
 
 
 def deeplabcut_source_reference(config_path):
@@ -57,8 +60,8 @@ def deeplabcut_source_reference(config_path):
     if source_file.is_file():
         return Path(json.loads(source_file.read_text(encoding="utf-8"))["config"])
     if (config_path.parent / "labeled-data").is_dir():
-        return config_path
-    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+        return config_path.with_name("config.yaml") if is_refined_config(config_path) else config_path
+    config = read_project_yaml(config_path)
     project_path = config.get("project_path")
     return Path(project_path) / "config.yaml" if project_path else config_path
 
@@ -70,8 +73,8 @@ def original_deeplabcut_config(config_path):
             f"The original DLC training project is unavailable at {origin.parent}. "
             "Restore access to the source project to write labels there."
         )
-    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    candidate = yaml.safe_load(origin.read_text(encoding="utf-8"))
+    config = read_project_yaml(windows_filesystem_path(config_path))
+    candidate = read_project_yaml(windows_filesystem_path(origin))
     if any(candidate.get(key) != config.get(key) for key in ("Task", "date", "scorer")):
         raise ValueError(f"The source DLC project at {origin.parent} differs from the Batch Run model.")
     return origin
@@ -153,11 +156,86 @@ def deeplabcut_model_choices(model_path: str | Path) -> tuple[DlcTrainedModel, .
     )
 
 
-def read_project_yaml(path):
+def _restore_wrapped_video_keys(content):
+    """Undo the old refinement writer's line breaks in plain video path keys."""
+    lines = content.splitlines(keepends=True)
+    restored = []
+    in_video_sets = False
+    for index, line in enumerate(lines):
+        if line.strip() and not line.startswith((" ", "#")):
+            in_video_sets = line.split("#", 1)[0].strip() == "video_sets:"
+        if not in_video_sets or not re.match(r"^  (?:[A-Za-z]:[\\/]|/|\\\\)", line):
+            continue
+        if line.rstrip().endswith(":"):
+            continue
+        # A YAML simple key cannot span lines. Explicit '? path' keys are valid and left intact.
+        parts = [line[2:].rstrip()]
+        for end in range(index + 1, len(lines)):
+            continuation = lines[end]
+            if not continuation.startswith("    ") or not continuation.strip():
+                break
+            part = continuation.strip()
+            if re.search(r":(?:\s|$)", part) and not part.endswith(":"):
+                break
+            parts.append(part)
+            if part.endswith(":"):
+                video = " ".join(parts)[:-1]
+                if not re.search(r"[\\/]videos[\\/]gait-refinement-[0-9a-f]{16}\.\w+$", video):
+                    break
+                newline = continuation[len(continuation.rstrip("\r\n")):]
+                lines[index] = f"  {json.dumps(video, ensure_ascii=False)}:{newline}"
+                lines[index + 1:end + 1] = [""] * (end - index)
+                restored.append(video)
+                break
+    return "".join(lines), restored
+
+
+def _recover_refinement_config(path, original, content):
+    repaired, paths = _restore_wrapped_video_keys(content)
+    if not paths or len(paths) != len(set(paths)):
+        return None
+    config = yaml.safe_load(repaired)
+    if not isinstance(config, dict) or training_dataset_identity(config) is None:
+        return None
+    videos = config.get("video_sets")
+    if not isinstance(videos, dict) or any(
+        not isinstance(videos.get(video), dict) or "crop" not in videos[video] for video in paths
+    ):
+        return None
+    # DeepLabCut itself opens the selected file again in a separate environment.
+    # Preserve the exact original bytes and replace only after the repaired file parses.
+    with NamedTemporaryFile(dir=path.parent, prefix=f"{path.name}.", suffix=".bak", delete=False) as backup:
+        backup.write(original)
+    with NamedTemporaryFile(dir=path.parent, suffix=".tmp", delete=False) as stream:
+        temporary = Path(stream.name)
+        stream.write(repaired.encode("utf-8"))
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        shutil.copymode(path, temporary)
+        if path.read_bytes() != original:
+            raise ValueError(f'The project config changed during recovery. Reopen "{path}".')
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return config
+
+
+def read_project_yaml(path):
+    original = path.read_bytes()
+    try:
+        content = original.decode("utf-8")
+        try:
+            return yaml.safe_load(content)
+        except yaml.YAMLError:
+            if path.name.casefold() == "config.yaml" or is_refined_config(path):
+                recovered = _recover_refinement_config(path, original, content)
+                if recovered is not None:
+                    return recovered
+            raise
     except (UnicodeError, yaml.YAMLError) as exc:
-        raise ValueError(f'Could not read DeepLabCut YAML in "{path}".') from exc
+        mark = getattr(exc, "problem_mark", None)
+        location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        reason = getattr(exc, "problem", None) or str(exc).splitlines()[0]
+        raise ValueError(f'Could not read DeepLabCut YAML in "{path}"{location}. {reason}') from exc
 
 
 def trained_shuffles(root, iteration_folder, project_name):

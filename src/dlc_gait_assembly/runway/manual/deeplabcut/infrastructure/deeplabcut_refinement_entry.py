@@ -14,6 +14,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pandas as pd
+import yaml
 from ruamel.yaml import YAML
 
 
@@ -21,10 +22,15 @@ def write_config(path, config):
     temporary = path.with_suffix(".tmp")
     writer = YAML()
     # Long video paths with spaces must stay on one line as YAML mapping keys.
-    writer.width = 4096
+    writer.width = 1_000_000
     try:
         writer.dump(config, temporary)
         YAML(typ="safe").load(temporary)
+        # The app inspects projects using PyYAML before handing them back to DLC.
+        if isinstance(config.get("video_sets"), dict):
+            checked = yaml.safe_load(temporary.read_text(encoding="utf-8"))
+            if set(checked["video_sets"]) != set(config["video_sets"]):
+                raise ValueError(f"DeepLabCut could not preserve the video paths in {path.name}.")
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
