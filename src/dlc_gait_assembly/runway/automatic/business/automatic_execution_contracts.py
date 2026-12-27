@@ -40,3 +40,5 @@ class StageReview:
     label_draft: tuple[LabelEdit, ...] = ()
     label_error: str = ""
     saved_label_edits: tuple[LabelEdit, ...] = ()
+    project_label_folders: tuple[Path, ...] = ()
+    project_label_error: str = ""

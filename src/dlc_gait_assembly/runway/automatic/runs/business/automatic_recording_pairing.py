@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from dlc_gait_assembly.runway.automatic.review.business.automatic_label_correction import LabelReviewSource
 from dlc_gait_assembly.runway.manual.deeplabcut.business.deeplabcut_job_contracts import DlcAnalysisResult
 from dlc_gait_assembly.runway.manual.knee_correction.business.knee_correction_contracts import CoordinateFilePair
 
@@ -69,6 +70,18 @@ def pair_dlc_result(result: DlcAnalysisResult) -> list[CoordinateFilePair]:
             )
         )
     return pairs
+
+
+def label_review_sources(results, models, shuffles):
+    return tuple(
+        LabelReviewSource(
+            result.region, pair.video_path, pair.csv_path, pair.h5_path, Path(models[result.region]),
+            shuffle=shuffles.get(result.region),
+        )
+        for result in results
+        for pair in pair_dlc_result(result)
+        if pair.is_paired
+    )
 
 
 def dlc_source_stem(path: Path) -> str:

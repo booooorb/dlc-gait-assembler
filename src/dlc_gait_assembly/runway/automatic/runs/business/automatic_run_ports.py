@@ -17,6 +17,7 @@ class AutomaticStageOperations:
     labeled_videos: Callable
     stickplots: Callable
     fine_tune: Callable | None = None
+    save_project_labels: Callable | None = None
 
 
 class AutomaticRunStoragePort(Protocol):

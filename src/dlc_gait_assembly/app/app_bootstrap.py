@@ -250,7 +250,10 @@ def create_ladder_use_cases():
 def create_automatic_run(profile, videos, project_root, output_root=None, **options):
     from dlc_gait_assembly.runway.automatic.runs.business.automatic_run_coordinator import AutomatedPipelineRun
     from dlc_gait_assembly.runway.automatic.runs.business.automatic_run_ports import AutomaticStageOperations
-    from dlc_gait_assembly.runway.automatic.runs.infrastructure.automatic_model_refinement import fine_tune_models
+    from dlc_gait_assembly.runway.automatic.runs.infrastructure.automatic_model_refinement import (
+        fine_tune_models,
+        save_corrected_project_labels,
+    )
     from dlc_gait_assembly.runway.automatic.runs.infrastructure.automatic_run_storage import AutomaticRunStorage
     from dlc_gait_assembly.runway.manual.gait_analysis.infrastructure.gait_preview_writer import (
         write_gait_stickplot_previews,
@@ -266,7 +269,8 @@ def create_automatic_run(profile, videos, project_root, output_root=None, **opti
         create_deeplabcut_analysis().analyze,
         create_deeplabcut_analysis().create_labeled_videos,
         write_gait_stickplot_previews,
-        fine_tune_models,
+        fine_tune=fine_tune_models,
+        save_project_labels=save_corrected_project_labels,
     )
     storage = options.pop("storage", None) or AutomaticRunStorage()
     return AutomatedPipelineRun(
@@ -276,7 +280,11 @@ def create_automatic_run(profile, videos, project_root, output_root=None, **opti
 
 def create_automatic_workspace(store=None):
     from dlc_gait_assembly.runway.automatic.client.automatic_workspace_view import AutomatedPipelineProfilesWidget
+    from dlc_gait_assembly.runway.automatic.runs.infrastructure.automatic_model_refinement import (
+        save_corrected_project_labels,
+    )
     from dlc_gait_assembly.runway.automatic.runs.infrastructure.automatic_run_checkpoint_store import (
+        export_run_labels,
         list_saved_automatic_runs,
     )
 
@@ -285,6 +293,7 @@ def create_automatic_workspace(store=None):
         profile_use_cases=create_profile_use_cases(store),
         run_factory=create_automatic_run,
         run_history=list_saved_automatic_runs,
+        export_run_labels=lambda folder: export_run_labels(folder, save_corrected_project_labels),
         media_access=create_media_access(),
         workspace=resolve_workspace(),
     )

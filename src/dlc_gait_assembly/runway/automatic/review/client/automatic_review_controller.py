@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import QListWidget, QListWidgetItem
+from PySide6.QtWidgets import QListWidget, QListWidgetItem, QMenu
 
 from dlc_gait_assembly.runway.automatic.business.automatic_execution_contracts import StageReview
 from dlc_gait_assembly.runway.automatic.client.automatic_display_constants import (
@@ -33,12 +33,15 @@ class AutomaticReviewController:
         description = ""
         if artifacts is not None and artifacts.label_error:
             description = "Fine-tuning stopped. Open Correct labels to view the error, retry, or save frame corrections."
+        elif artifacts is not None and artifacts.project_label_error:
+            description = "Edits saved in the batch. Open Correct labels to see why saving to the project failed."
+        elif artifacts is not None and artifacts.project_label_folders:
+            description = "Corrected labels saved to the DeepLabCut project."
         elif artifacts is not None and artifacts.label_draft:
-            count = len({edit.key[:3] for edit in artifacts.label_draft})
-            frames = "frame" if count == 1 else "frames"
-            description = f"Corrections to {count:,} {frames} saved. Reopen Correct labels to edit or fine-tune."
+            description = "Edits saved in the batch. Reopen Correct labels and click Save corrections to write to the project."
         self.view.pipeline_review_description.setText(description)
         self.view.pipeline_review_description.setVisible(bool(description))
+        self.view.pipeline_open_project_labels_button.setVisible(bool(artifacts and artifacts.project_label_folders))
         self._populate_pipeline_review_preview(stage_index, artifacts)
         self._sync_preview_action()
         self.view.pipeline_correct_labels_button.setVisible(bool(artifacts and artifacts.label_sources))
@@ -72,6 +75,19 @@ class AutomaticReviewController:
             )
         self.view.runs._set_run_readiness("Review required", "review")
         self.view.run_log._append_console(f"[Manual check] {gate['title']}. Pipeline paused.")
+
+    def _open_saved_project_labels(self) -> None:
+        artifacts = self.view._pipeline_review_artifacts
+        folders = artifacts.project_label_folders if artifacts is not None else ()
+        if len(folders) == 1:
+            self.view.runs._open_folder(folders[0])
+        elif folders:
+            button = self.view.pipeline_open_project_labels_button
+            menu = QMenu(button)
+            for folder in folders:
+                menu.addAction(str(folder), lambda _checked=False, path=folder: self.view.runs._open_folder(path))
+            menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
+            menu.deleteLater()
 
     def _current_preview_list(self) -> QListWidget | None:
         preview = self.view.pipeline_review_preview_stack.currentWidget()

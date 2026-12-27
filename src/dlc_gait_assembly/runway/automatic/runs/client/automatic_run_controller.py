@@ -85,7 +85,9 @@ class AutomaticRunController:
         except OSError as exc:
             QMessageBox.warning(parent or self.view, "Could not open run history", str(exc))
             return
-        dialog = AutomaticRunHistoryDialog(parent or self.view, runs, open_outputs=self._open_folder)
+        dialog = AutomaticRunHistoryDialog(
+            parent or self.view, runs, open_outputs=self._open_folder, export_labels=self.view.export_run_labels
+        )
         if dialog.exec() and dialog.selected_run is not None:
             (resume or self.resume_saved)(dialog.selected_run)
 

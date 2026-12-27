@@ -116,3 +116,24 @@ class AutomatedPipelineWorker(QThread):
         if lock.error() == QLockFile.LockError.LockFailedError:
             raise RuntimeError("This automation run is already open in another window.")
         raise OSError(f"Could not lock the automation run folder: {folder}")
+
+
+class SavedLabelExportWorker(QThread):
+    """Write an older batch's corrections while holding the same lock as a resumed run."""
+
+    def __init__(self, folder, export_labels, parent):
+        super().__init__(parent)
+        self.folder = folder
+        self.export_labels = export_labels
+        self.saved_folders = ()
+        self.error = ""
+
+    def run(self):
+        try:
+            lock = AutomatedPipelineWorker._lock_run(self.folder)
+            try:
+                self.saved_folders = self.export_labels(self.folder)
+            finally:
+                lock.unlock()
+        except Exception as exc:
+            self.error = str(exc) or type(exc).__name__

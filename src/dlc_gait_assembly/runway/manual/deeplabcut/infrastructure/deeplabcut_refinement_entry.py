@@ -1,4 +1,4 @@
-"""Add reviewed labels to their native DLC project and fine-tune in an isolated iteration."""
+"""Save reviewed labels in their native DLC project and optionally fine-tune."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 from collections import defaultdict
+from itertools import product
 from pathlib import Path
 
 import cv2
@@ -18,8 +19,15 @@ from ruamel.yaml import YAML
 
 def write_config(path, config):
     temporary = path.with_suffix(".tmp")
-    YAML().dump(config, temporary)
-    temporary.replace(path)
+    writer = YAML()
+    # Long video paths with spaces must stay on one line as YAML mapping keys.
+    writer.width = 4096
+    try:
+        writer.dump(config, temporary)
+        YAML(typ="safe").load(temporary)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def copy_media(source, destination):
@@ -36,26 +44,34 @@ def copy_media(source, destination):
             temporary.unlink(missing_ok=True)
 
 
+def label_columns(config):
+    scorer = config["scorer"]
+    if not config.get("multianimalproject"):
+        return pd.MultiIndex.from_product(
+            [[scorer], config["bodyparts"], ["x", "y"]], names=["scorer", "bodyparts", "coords"]
+        )
+    columns = list(product([scorer], config["individuals"], config["multianimalbodyparts"], ["x", "y"]))
+    columns.extend(product([scorer], ["single"], config.get("uniquebodyparts", ()), ["x", "y"]))
+    return pd.MultiIndex.from_tuples(columns, names=["scorer", "individuals", "bodyparts", "coords"])
+
+
 def add_label_group(root, config, recording):
     video = Path(recording["video"])
     token = hashlib.sha256(str(video.resolve()).encode()).hexdigest()[:16]
     video_copy = root / "videos" / f"gait-refinement-{token}{video.suffix}"
     label_folder = root / "labeled-data" / video_copy.stem
-    label_folder.mkdir(parents=True, exist_ok=True)
-    video_copy.parent.mkdir(exist_ok=True)
-
     scorer = config["scorer"]
-    columns = pd.MultiIndex.from_product(
-        [[scorer], config["bodyparts"], ["x", "y"]], names=["scorer", "bodyparts", "coords"]
-    )
+    columns = label_columns(config)
     h5_path = label_folder / f"CollectedData_{scorer}.h5"
     csv_path = label_folder / f"CollectedData_{scorer}.csv"
     # Use the human labels already published for this recording when revisiting a frame.
     existing = pd.read_hdf(h5_path) if h5_path.is_file() else None
     by_frame = defaultdict(list)
     for edit in recording["edits"]:
-        if len(edit["marker"]) == 1 and edit["marker"][0] in config["bodyparts"]:
+        if (scorer, *edit["marker"], "x") in columns:
             by_frame[edit["frame"]].append(edit)
+    if not by_frame:
+        return set(), None
 
     crop_offset = recording["offset"]
     rows = {}
@@ -78,26 +94,32 @@ def add_label_group(root, config, recording):
                 x, y = (np.nan, np.nan) if point is None else (point[0] + crop_offset[0], point[1] + crop_offset[1])
                 if point is not None and not (0 <= x < width and 0 <= y < height):
                     raise ValueError(f"Frame {frame + 1} of {video.name} has a label outside the image.")
-                marker = edit["marker"][0]
-                row.loc[(scorer, marker, "x")] = x
-                row.loc[(scorer, marker, "y")] = y
+                marker = tuple(edit["marker"])
+                row.loc[(scorer, *marker, "x")] = x
+                row.loc[(scorer, *marker, "y")] = y
             if row.notna().any():
                 capture.set(cv2.CAP_PROP_POS_FRAMES, frame)
                 success, image = capture.read()
-                if not success or not cv2.imwrite(str(label_folder / name), image):
+                if not success:
                     raise OSError(f"Could not save frame {frame + 1} from {video.name}.")
+                encoded, png = cv2.imencode(".png", image)
+                if not encoded:
+                    raise OSError(f"Could not encode frame {frame + 1} from {video.name}.")
+                label_folder.mkdir(parents=True, exist_ok=True)
+                (label_folder / name).write_bytes(png.tobytes())
             rows[key] = row
     finally:
         capture.release()
 
-    if not rows:
-        return set()
     corrections = pd.DataFrame.from_dict(rows, orient="index", columns=columns)
     corrections.index = pd.MultiIndex.from_tuples(corrections.index)
     if existing is not None:
         corrections = pd.concat([existing.loc[~existing.index.isin(corrections.index)], corrections])
     corrections = corrections.dropna(how="all").sort_index()
+    if corrections.empty and existing is None:
+        return set(), None
     if not corrections.empty:
+        video_copy.parent.mkdir(exist_ok=True)
         copy_media(video, video_copy)
         config.setdefault("video_sets", {})[str(video_copy)] = {"crop": f"0, {width}, 0, {height}"}
 
@@ -107,7 +129,22 @@ def add_label_group(root, config, recording):
     corrections.to_csv(temp_csv)
     temp_h5.replace(h5_path)
     temp_csv.replace(csv_path)
-    return set(rows) & set(corrections.index)
+    return set(rows) & set(corrections.index), label_folder
+
+
+def save_project_labels(project_config, config, recordings):
+    root = project_config.parent
+    if not (root / "labeled-data").is_dir():
+        raise FileNotFoundError(f"The source DLC training labels are missing in {root}.")
+    reviewed, folders = set(), []
+    for recording in recordings:
+        frames, folder = add_label_group(root, config, recording)
+        reviewed.update(frames)
+        if folder is not None:
+            folders.append(folder)
+    if folders:
+        write_config(project_config, config)
+    return reviewed, folders
 
 
 def snapshot_for_recording(loader, scorer):
@@ -173,9 +210,6 @@ def refine(request):
     for name in ("Task", "date", "scorer", "bodyparts"):
         if base[name] != original[name]:
             raise ValueError(f"The source DLC project's {name} differs from the Batch Run model.")
-    if not (root / "labeled-data").is_dir():
-        raise FileNotFoundError(f"The source DLC training labels are missing in {root}.")
-
     loader = DLCLoader(str(used_config), trainset_index=trainingsetindex, shuffle=shuffle)
     snapshot, detector = snapshot_for_recording(loader, request["scorer"])
     # The completion marker is written only after a new checkpoint can be selected for inference.
@@ -184,12 +218,9 @@ def refine(request):
     if completed.is_file():
         return tuned
 
-    reviewed = set()
-    for recording in request["recordings"]:
-        reviewed.update(add_label_group(root, original, recording))
+    reviewed, _folders = save_project_labels(project_config, original, request["recordings"])
     if not reviewed:
         raise ValueError("Place a visible marker from the model on a frame before fine-tuning.")
-    write_config(project_config, original)
 
     previous_test = set()
     old_cfg = {**base, "project_path": str(root)}
@@ -267,8 +298,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--run-request", type=Path, required=True)
     request = json.loads(parser.parse_args().run_request.read_text(encoding="utf-8"))
-    tuned = refine(request)
-    Path(request["result_path"]).write_text(json.dumps({"config": str(tuned)}), encoding="utf-8")
+    if request.get("operation") == "save_labels":
+        project_config = Path(request["source_config"]).parent / "config.yaml"
+        original = YAML().load(project_config)
+        _reviewed, folders = save_project_labels(project_config, original, request["recordings"])
+        result = {"folders": list(map(str, folders))}
+    else:
+        result = {"config": str(refine(request))}
+    Path(request["result_path"]).write_text(json.dumps(result), encoding="utf-8")
 
 
 if __name__ == "__main__":

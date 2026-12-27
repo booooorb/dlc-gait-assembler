@@ -17,11 +17,11 @@ from dlc_gait_assembly.runway.automatic.business.automatic_stage_definitions imp
     coerce_automated_stage,
 )
 from dlc_gait_assembly.runway.automatic.profiles.business.automatic_profile_contracts import AutomatedPipelineProfile
-from dlc_gait_assembly.runway.automatic.review.business.automatic_label_correction import LabelReviewSource
 from dlc_gait_assembly.runway.automatic.runs.business.automatic_execution_control import AutomaticRunCancelled
 from dlc_gait_assembly.runway.automatic.runs.business.automatic_recording_pairing import (
     dlc_source_stem,
     input_name,
+    label_review_sources,
     pair_dlc_result,
     view_regions,
 )
@@ -85,6 +85,8 @@ class AutomatedPipelineRun:
         self.pending_fine_tune = ""
         self.reset_from = None
         self.label_error = ""
+        self.project_label_folders = ()
+        self.project_label_error = ""
 
         if resume_folder is None:
             if profile is None:
@@ -212,15 +214,7 @@ class AutomatedPipelineRun:
         return self.plan.stage_skip_reason(stage_index)
 
     def label_sources(self):
-        return tuple(
-            LabelReviewSource(
-                result.region, pair.video_path, pair.csv_path, pair.h5_path, self.profile.deeplabcut_models[result.region],
-                shuffle=self.profile.deeplabcut_shuffles.get(result.region),
-            )
-            for result in self.dlc_results
-            for pair in pair_dlc_result(result)
-            if pair.is_paired
-        )
+        return label_review_sources(self.dlc_results, self.profile.deeplabcut_models, self.profile.deeplabcut_shuffles)
 
     def label_review_settings(self):
         knee = self.profile.knee_manifest
@@ -235,6 +229,8 @@ class AutomatedPipelineRun:
             "label_draft": self.pending_label_edits,
             "label_error": self.label_error,
             "saved_label_edits": self.label_edits,
+            "project_label_folders": self.project_label_folders,
+            "project_label_error": self.project_label_error,
         }
 
     def request_label_correction(self, correction, stage):
@@ -244,7 +240,33 @@ class AutomatedPipelineRun:
         self.pending_fine_tune = (previous_revision or uuid4().hex) if correction.fine_tune else ""
         self.pending_label_edits = correction.edits
         self.label_error = ""
+        self.project_label_error = ""
+        if not correction.fine_tune:
+            self.project_label_folders = ()
         self.save_status("running" if correction.fine_tune else "review", stage)
+
+    def save_labels_to_project(self, events, control):
+        """The review checkpoint already contains the edits, including on export failure."""
+        def report(current, total, message):
+            control.check_cancelled()
+            events.stage_progress(self.current_stage, current, total, message)
+
+        events.log_message("Saved label corrections to this run")
+        try:
+            if self.operations.save_project_labels is None:
+                raise RuntimeError("Saving labels to the DeepLabCut project is unavailable.")
+            self.project_label_folders = self.operations.save_project_labels(
+                self.label_sources(), self.pending_label_edits, ExecutionProgress(report, control.check_cancelled)
+            )
+        except AutomaticRunCancelled:
+            raise
+        except Exception as exc:
+            self.project_label_error = str(exc) or type(exc).__name__
+            events.log_message(f"Could not save to the DeepLabCut project. {self.project_label_error.splitlines()[0]}")
+        else:
+            for folder in self.project_label_folders:
+                events.log_message(f"Saved corrected labels in {folder}")
+        self.save_status("review", self.current_stage)
 
     def apply_label_draft(self, rewind=AutomatedStage.LABELED_VIDEOS):
         edits = {edit.key: edit for edit in (*self.label_edits, *self.pending_label_edits)}
@@ -532,7 +554,7 @@ def _execute_saved_stages(pipeline, events, control):
                 pipeline.request_label_correction(control.correction, stage)
                 if control.correction.fine_tune:
                     return None
-                events.log_message("Saved label corrections to this run")
+                pipeline.save_labels_to_project(events, control)
             if request.label_draft:
                 pipeline.apply_label_draft()
                 events.log_message("Applying saved corrections and refreshing previews")

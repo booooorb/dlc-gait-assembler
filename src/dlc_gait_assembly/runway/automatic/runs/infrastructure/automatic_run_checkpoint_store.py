@@ -15,6 +15,7 @@ from dlc_gait_assembly.runway.automatic.profiles.infrastructure.automatic_profil
     copy_profile_deeplabcut_project,
 )
 from dlc_gait_assembly.runway.automatic.review.business.automatic_label_correction import LabelEdit
+from dlc_gait_assembly.runway.automatic.runs.business.automatic_recording_pairing import label_review_sources
 from dlc_gait_assembly.runway.automatic.runs.business.automatic_run_contracts import SavedAutomaticRun
 from dlc_gait_assembly.runway.manual.deeplabcut.business.deeplabcut_job_contracts import DlcAnalysisResult
 from dlc_gait_assembly.runway.manual.gait_analysis.business.gait_analysis_contracts import AlmaRunResult
@@ -78,6 +79,8 @@ def persist_run_checkpoint(run):
         "pending_label_edits": [asdict(edit) for edit in run.pending_label_edits],
         "pending_fine_tune": run.pending_fine_tune,
         "label_error": run.label_error,
+        "project_label_folders": run.project_label_folders,
+        "project_label_error": run.project_label_error,
         "reset_from": run.reset_from,
         "processed_sources": run.processed_sources,
         "dlc_results": [asdict(result) for result in run.dlc_results],
@@ -123,6 +126,8 @@ def restore_run_checkpoint(run):
     run.pending_label_edits = tuple(map(LabelEdit.from_record, data.get("pending_label_edits", ())))
     run.pending_fine_tune = data.get("pending_fine_tune", "")
     run.label_error = data.get("label_error", "")
+    run.project_label_folders = tuple(map(Path, data.get("project_label_folders", ())))
+    run.project_label_error = data.get("project_label_error", "")
     reset_from = data.get("reset_from")
     run.reset_from = AutomatedStage(reset_from) if reset_from is not None else None
     run.processed_sources = {
@@ -132,16 +137,7 @@ def restore_run_checkpoint(run):
     run.analysis_csvs_by_region = {
         region: list(map(Path, paths)) for region, paths in data["analysis_csvs_by_region"].items()
     }
-    run.dlc_results = [
-        DlcAnalysisResult(
-            item["region"],
-            tuple(map(Path, item["video_paths"])),
-            tuple(map(Path, item["csv_paths"])),
-            tuple(map(Path, item["h5_paths"])),
-            tuple(map(Path, item["labeled_video_paths"])),
-        )
-        for item in data["dlc_results"]
-    ]
+    run.dlc_results = _read_dlc_results(data)
     for name in ("stickplot_results", "gait_results"):
         setattr(
             run,
@@ -151,6 +147,39 @@ def restore_run_checkpoint(run):
                 for item in data[name]
             ],
         )
+
+
+def _read_dlc_results(data):
+    return [
+        DlcAnalysisResult(
+            item["region"],
+            tuple(map(Path, item["video_paths"])),
+            tuple(map(Path, item["csv_paths"])),
+            tuple(map(Path, item["h5_paths"])),
+            tuple(map(Path, item["labeled_video_paths"])),
+        )
+        for item in data["dlc_results"]
+    ]
+
+
+def export_run_labels(folder, save_labels):
+    """Recover edits from a saved batch without resuming analysis or starting training."""
+    data = read_run_checkpoint(folder)
+    profile = data["profile"]
+    sources = label_review_sources(
+        _read_dlc_results(data), profile["deeplabcut_models"], profile.get("deeplabcut_shuffles", {})
+    )
+    edits = {}
+    for key in ("label_edits", "pending_label_edits"):
+        for edit in map(LabelEdit.from_record, data.get(key, ())):
+            edits[edit.key] = edit
+    if not edits:
+        raise ValueError("This batch has no saved corrections.")
+    folders = save_labels(sources, tuple(edits.values()), None)
+    data["project_label_folders"] = folders
+    data["project_label_error"] = ""
+    write_run_json(folder / CHECKPOINT_NAME, data)
+    return folders
 
 
 def list_saved_automatic_runs(root):
@@ -173,6 +202,12 @@ def list_saved_automatic_runs(root):
                         data["updated_at"],
                         len(data["video_paths"]),
                         data["message"],
+                        corrected_frames=len({
+                            (edit["region"], edit["video"], edit["frame"])
+                            for key in ("label_edits", "pending_label_edits")
+                            for edit in data.get(key, ())
+                        }),
+                        project_label_folders=tuple(map(Path, data.get("project_label_folders", ()))),
                     )
                 )
             elif (manifest := folder / "run_manifest.json").is_file():

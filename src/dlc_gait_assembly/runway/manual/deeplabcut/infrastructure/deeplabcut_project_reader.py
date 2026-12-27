@@ -68,7 +68,7 @@ def original_deeplabcut_config(config_path):
     if not origin.is_file() or not (origin.parent / "labeled-data").is_dir():
         raise FileNotFoundError(
             f"The original DLC training project is unavailable at {origin.parent}. "
-            "Restore the source project or save frame corrections only."
+            "Restore access to the source project to write labels there."
         )
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     candidate = yaml.safe_load(origin.read_text(encoding="utf-8"))

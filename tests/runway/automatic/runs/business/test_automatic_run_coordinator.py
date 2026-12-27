@@ -13,6 +13,7 @@ from dlc_gait_assembly.runway.automatic.business.automatic_execution_contracts i
 from dlc_gait_assembly.runway.automatic.business.automatic_stage_definitions import AutomatedStage
 from dlc_gait_assembly.runway.automatic.runs.infrastructure.automatic_run_storage import AutomaticRunStorage
 from dlc_gait_assembly.runway.automatic.runs.infrastructure.automatic_run_checkpoint_store import (
+    export_run_labels,
     list_saved_automatic_runs,
 )
 from dlc_gait_assembly.runway.automatic.runs.business.stages.automatic_knee_correction_stage import (
@@ -988,16 +989,17 @@ from dlc_gait_assembly.app.app_bootstrap import create_deeplabcut_analysis
 
 
 @pytest.mark.parametrize(
-    "review_at,fine_tune,fail_first_training",
+    "review_at,fine_tune,fail_first_training,fail_first_save",
     [
-        (AutomatedStage.LABELED_VIDEOS, False, False),
-        (AutomatedStage.STICKPLOT, False, False),
-        (AutomatedStage.STICKPLOT, True, False),
-        (AutomatedStage.STICKPLOT, True, True),
+        (AutomatedStage.LABELED_VIDEOS, False, False, False),
+        (AutomatedStage.LABELED_VIDEOS, False, False, True),
+        (AutomatedStage.STICKPLOT, False, False, False),
+        (AutomatedStage.STICKPLOT, True, False, False),
+        (AutomatedStage.STICKPLOT, True, True, False),
     ],
 )
 def test_label_correction_replays_the_right_batch_stages(
-    tmp_path, monkeypatch, automatic_adapters, review_at, fine_tune, fail_first_training
+    tmp_path, monkeypatch, automatic_adapters, review_at, fine_tune, fail_first_training, fail_first_save
 ):
     from dataclasses import replace
 
@@ -1025,7 +1027,8 @@ def test_label_correction_replays_the_right_batch_stages(
         names=["scorer", "bodyparts", "coords"],
     )
     predictions = pd.DataFrame([[5, 10, 0.9, 15, 10, 0.14, 25, 10, 0.95]], columns=columns)
-    calls = {"process": [], "analyze": [], "label": [], "plot": [], "train": []}
+    calls = {"process": [], "analyze": [], "label": [], "plot": [], "train": [], "save": []}
+    label_folder = tmp_path / "labeled-data" / "corrected-recording"
 
     def process(source, output_folder, options, **kwargs):
         calls["process"].append(source)
@@ -1070,9 +1073,18 @@ def test_label_correction_replays_the_right_batch_stages(
             raise RuntimeError("Temporary training failure")
         return {"Full frame": tuned}
 
+    def save_project_labels(sources, edits, progress):
+        calls["save"].append(edits)
+        assert len(sources) == 2
+        if progress is not None:
+            assert not calls["train"]
+        if fail_first_save and len(calls["save"]) == 1:
+            raise PermissionError("Source project is read-only")
+        return (label_folder,)
+
     monkeypatch.setattr(automatic_adapters.operations.video, "process_outputs", process)
     for name, operation in {"deeplabcut_analysis": analyze, "labeled_videos": label, "stickplots": plot,
-                            "fine_tune": train, "gait": plot}.items():
+                            "fine_tune": train, "save_project_labels": save_project_labels, "gait": plot}.items():
         monkeypatch.setattr(automatic_adapters.operations, name, operation, raising=False)
 
     def make_run(folder=None):
@@ -1095,6 +1107,14 @@ def test_label_correction_replays_the_right_batch_stages(
             control.decide_review(
                 AutomaticReviewDecision.CORRECT_LABELS, LabelCorrection(request.label_draft, True)
             )
+        elif request.project_label_error:
+            assert request.project_label_error == "Source project is read-only"
+            assert request.label_draft == edits
+            assert not request.project_label_folders
+            if resumed_draft:
+                control.decide_review(AutomaticReviewDecision.CORRECT_LABELS, LabelCorrection(edits, False))
+            else:
+                control.request_cancel()
         elif stage == review_at and not edits:
             first, second = request.label_sources
             assert first.video != second.video
@@ -1106,6 +1126,7 @@ def test_label_correction_replays_the_right_batch_stages(
             control.decide_review(AutomaticReviewDecision.CORRECT_LABELS, LabelCorrection(edits, False))
         elif request.label_draft:
             assert stage == review_at and request.label_draft == edits
+            assert request.project_label_folders == (label_folder,)
             assert run.status == "review" and not run.label_edits
             assert len(calls["analyze"]) == len(calls["label"]) == 1
             assert len(calls["plot"]) == int(review_at == AutomatedStage.STICKPLOT)
@@ -1131,11 +1152,16 @@ def test_label_correction_replays_the_right_batch_stages(
     assert not paused_after_application
     run = make_run(run.output_folder)
     assert run.pending_label_edits == edits
+    saved_run, = list_saved_automatic_runs(tmp_path / "runs")
+    assert saved_run.corrected_frames == 1
+    if not fail_first_save:
+        assert saved_run.project_label_folders == (label_folder,)
     resumed_draft = True
     control = AutomaticExecutionControl()
     with pytest.raises(AutomaticRunCancelled):
         execute_automatic_run(run, events, control)
     assert paused_after_application
+    assert calls["save"] == [edits] * (1 + int(fail_first_save))
 
     assert len(calls["process"]) == 2
     assert len(calls["analyze"]) == int(fine_tune) + 1
@@ -1161,3 +1187,9 @@ def test_label_correction_replays_the_right_batch_stages(
     result = execute_automatic_run(run, events, control)
     assert len(result.stickplots) == 2
     assert len(calls["label"]) == 2
+    completed, = list_saved_automatic_runs(tmp_path / "runs")
+    assert not completed.can_resume and completed.corrected_frames == 1
+    training_count = len(calls["train"])
+    assert export_run_labels(completed.output_folder, save_project_labels) == (label_folder,)
+    assert len(calls["train"]) == training_count
+    assert calls["save"][-1] == edits

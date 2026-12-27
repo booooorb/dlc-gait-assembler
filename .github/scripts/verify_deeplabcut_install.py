@@ -4,6 +4,9 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import pandas as pd
+import yaml
+
 from dlc_gait_assembly.runway.manual.deeplabcut.business.deeplabcut_environment_use_cases import (
     DEEPLABCUT_CHECK_COMMAND,
     DEEPLABCUT_INSTALL_COMMAND,
@@ -24,6 +27,34 @@ from dlc_gait_assembly.shared.business.external_command_contracts import Externa
 
 def log(message):
     print(message, end="", flush=True)
+
+
+def verify_project_labels(root):
+    """Exercise the installed save-only bridge and reopen the labels on Windows."""
+    project = root / "DLC training project with spaces"
+    (project / "labeled-data").mkdir(parents=True)
+    config = project / "config.yaml"
+    config.write_text(yaml.safe_dump({"scorer": "tester", "bodyparts": ["paw"], "video_sets": {}}))
+    video = next((Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "video").glob("*.mp4"))
+    recording = {
+        "video": str(video),
+        "offset": [2, 3],
+        "edits": [{"frame": 0, "marker": ["paw"], "point": [15, 12]}],
+    }
+    response = run_bridge_request(
+        {"operation": "save_labels", "source_config": str(config), "recordings": [recording]},
+        1, "training", "Saving labels", "Project label export", None,
+        script_name="deeplabcut_refinement_entry.py",
+    )
+    folder, = map(Path, response["folders"])
+    assert folder.parent == project / "labeled-data"
+    assert (folder / "img00000000.png").is_file()
+    assert (folder / "CollectedData_tester.csv").is_file()
+    labels = pd.read_hdf(folder / "CollectedData_tester.h5")
+    assert labels.iloc[0].tolist() == [17, 15]
+    assert yaml.safe_load(config.read_text())["video_sets"]
+    assert not (project / "training-datasets").exists()
+    print("Verified saving frame images and DeepLabCut labels without training on Windows.")
 
 
 def main():
@@ -62,6 +93,7 @@ def main():
 
         report = run_bridge_request({"operation": "analyze", "jobs": []}, 0, "analysis", "", "Analysis", None)
         assert report == {"results": []}, report
+        verify_project_labels(root)
         print("Installed DeepLabCut, imported its GUI, and verified the analysis bridge on Windows.")
 
 

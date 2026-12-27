@@ -29,6 +29,8 @@ class SavedAutomaticRun:
     updated_at: str
     video_count: int
     message: str = ""
+    corrected_frames: int = 0
+    project_label_folders: tuple[Path, ...] = ()
 
     @property
     def can_resume(self) -> bool:

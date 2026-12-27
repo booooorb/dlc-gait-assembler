@@ -92,7 +92,7 @@ class AutomatedPipelineProfilesWidget(QWidget):
     profiles_changed = Signal(str)
 
     def __init__(self, *, run_factory, run_history, media_access: MediaAccessPort, profile_use_cases,
-                 review_artifacts, workspace):
+                 review_artifacts, workspace, export_run_labels):
         super().__init__()
         self.workspace = workspace
         self.review_artifacts = review_artifacts
@@ -101,6 +101,7 @@ class AutomatedPipelineProfilesWidget(QWidget):
         self.media_access = media_access
         self.run_factory = run_factory
         self.run_history = run_history
+        self.export_run_labels = export_run_labels
         self._run_video_count: int | None = None
         self.profiles = AutomaticProfileController(self)
         self.profile_assets = AutomaticProfileAssetsPanel(self)
@@ -386,6 +387,7 @@ class AutomatedPipelineProfilesWidget(QWidget):
         self.pipeline_component_tabs.currentChanged.connect(self.reviews._sync_preview_action)
         self.pipeline_review_preview_stack.currentChanged.connect(self.reviews._sync_preview_action)
         self.pipeline_correct_labels_button.clicked.connect(self.reviews._open_label_correction)
+        self.pipeline_open_project_labels_button.clicked.connect(self.reviews._open_saved_project_labels)
         self.pipeline_approve_button.clicked.connect(self.reviews._approve_pipeline_review)
         self.pipeline_needs_changes_button.clicked.connect(self.reviews._reject_pipeline_review)
         self.pipeline_change_settings_button.clicked.connect(self.review_settings._open_pipeline_fix_settings)
