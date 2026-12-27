@@ -17,12 +17,13 @@ class LabelCanvas(QGraphicsView):
 
     def __init__(self, parent=None):
         super().__init__(QGraphicsScene(parent), parent)
-        self.setMinimumSize(420, 290)
+        self.setObjectName("LabelEditorCanvas")
+        self.setMinimumSize(360, 240)
         self.setFocusPolicy(Qt.StrongFocus)
         self.viewport().setMouseTracking(True)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
-        self.setBackgroundBrush(QColor("#181b1e"))
+        self.setBackgroundBrush(QColor("#171a19"))
         self._image = self.scene().addPixmap(QPixmap())
         self._items = {}
         self._trail_items = {}

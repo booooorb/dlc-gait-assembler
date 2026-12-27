@@ -22,6 +22,8 @@ import dlc_gait_assembly.shared.client.theme.theme_application_state as theme
 from dlc_gait_assembly.runway.automatic.business.automatic_execution_contracts import StageReview
 from dlc_gait_assembly.runway.automatic.client.automatic_display_constants import (
     PIPELINE_REVIEW_GATES,
+    PIPELINE_STAGE_CARD_HEIGHT,
+    PIPELINE_STAGE_RING_SIZE,
     PIPELINE_STAGES,
     RUN_PREVIEW_TOOLTIP,
 )
@@ -165,8 +167,8 @@ class AutomatedPipelineProfilesWidget(QWidget):
         header.setObjectName("ProfileHeader")
         self._automation_header = header
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(18, 14, 18, 14)
-        header_layout.setSpacing(24)
+        header_layout.setContentsMargins(12, 8, 12, 8)
+        header_layout.setSpacing(12)
         title = QLabel("Automated pipeline")
         title.setObjectName("AutomatedProfileTitle")
         header_layout.addWidget(title)
@@ -178,7 +180,7 @@ class AutomatedPipelineProfilesWidget(QWidget):
         self.profile_selector.setObjectName("ProfileSelector")
         self.profile_selector.setMinimumWidth(220)
         self.profile_selector.setAccessibleName("Saved automated pipeline profile")
-        set_tooltip(self.profile_selector, 'Choose the saved setup this run will use. A profile contains the video processing manifest, region-specific DeepLabCut models, and any analysis stages enabled when the profile was created.')
+        set_tooltip(self.profile_selector, 'Choose the saved setup this run will use. A profile contains saved video settings, region-specific DeepLabCut models, and the enabled analysis stages.')
         selector_row.addWidget(self.profile_selector, 1)
         self.open_profile_configuration_button = QPushButton("Manage profiles")
         self.open_profile_configuration_button.setObjectName("OpenProfileConfigurationButton")
@@ -186,29 +188,27 @@ class AutomatedPipelineProfilesWidget(QWidget):
             "Open profile setup to create, edit, or delete reusable automation inputs."
         )
         selector_row.addWidget(self.open_profile_configuration_button)
-        header_layout.addLayout(selector_row, 1)
+        header_layout.addLayout(selector_row)
         self.workspace_stack = QStackedWidget()
         self.workspace_stack.setObjectName("AutomationWorkspaceStack")
         automation_page = QWidget()
         automation_page.setObjectName("MainAutomationPage")
         main_layout = QVBoxLayout(automation_page)
         main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(8)
+        main_layout.setSpacing(6)
         main_layout.addWidget(header)
         automation_menu = QFrame()
         automation_menu.setObjectName("MainAutomationMenu")
         self._automation_menu_surface = automation_menu
         automation_layout = QVBoxLayout(automation_menu)
-        automation_layout.setContentsMargins(16, 16, 16, 14)
-        automation_layout.setSpacing(12)
-        automation_content = QHBoxLayout()
-        automation_content.setSpacing(12)
-        build_automatic_run_workspace(self, automation_content, automation_layout)
+        automation_layout.setContentsMargins(10, 10, 10, 10)
+        automation_layout.setSpacing(8)
+        build_automatic_run_workspace(self, automation_layout)
         run_bar = QFrame()
         run_bar.setObjectName("RunStatusBar")
         run_row = QHBoxLayout(run_bar)
-        run_row.setContentsMargins(12, 10, 12, 10)
-        run_row.setSpacing(10)
+        run_row.setContentsMargins(8, 6, 8, 6)
+        run_row.setSpacing(6)
         self.run_readiness_label = QLabel()
         self.run_readiness_label.hide()
         self.run_readiness_label.setObjectName("RunReadinessBadge")
@@ -260,7 +260,7 @@ class AutomatedPipelineProfilesWidget(QWidget):
         page = QWidget()
         page.setObjectName("ProfileStagePage")
         content = QVBoxLayout(page)
-        content.setContentsMargins(14, 12, 14, 12)
+        content.setContentsMargins(10, 8, 10, 8)
         content.setSpacing(6)
         return (page, content)
 
@@ -280,7 +280,7 @@ class AutomatedPipelineProfilesWidget(QWidget):
         header.addWidget(self.pipeline_video_progress_label)
         layout.addLayout(header)
         stage_row = QHBoxLayout()
-        stage_row.setSpacing(6)
+        stage_row.setSpacing(4)
         self.pipeline_stage_cards: list[QFrame] = []
         self.pipeline_stage_status_labels: list[QLabel] = []
         self.pipeline_stage_review_labels: list[QLabel] = []
@@ -290,23 +290,22 @@ class AutomatedPipelineProfilesWidget(QWidget):
                 connector = QFrame()
                 connector.setObjectName("PipelineConnector")
                 connector.setFixedHeight(1)
-                connector.setMinimumWidth(6)
-                connector.setMaximumWidth(10)
+                connector.setFixedWidth(5)
                 stage_row.addWidget(connector, 0, Qt.AlignVCenter)
             card = QFrame()
             card.setObjectName("PipelineStageCard")
             card.setProperty("pipelineState", "pending")
-            card.setFixedHeight(128)
+            card.setFixedHeight(PIPELINE_STAGE_CARD_HEIGHT)
             card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(6, 8, 6, 7)
-            card_layout.setSpacing(4)
+            card_layout.setContentsMargins(4, 5, 4, 5)
+            card_layout.setSpacing(2)
             stage_progress = CircularProgressIndicator(accent_role="primary")
             stage_progress.setObjectName("PipelineStageProgress")
             stage_progress.setRange(0, 100)
             stage_progress.setValue(0)
             stage_progress.setTextVisible(False)
             stage_progress.setAccessibleName(f"Stage {index + 1}: {stage_title}")
-            stage_progress.setFixedSize(44, 44)
+            stage_progress.setFixedSize(PIPELINE_STAGE_RING_SIZE, PIPELINE_STAGE_RING_SIZE)
             card_layout.addWidget(stage_progress, 0, Qt.AlignHCenter)
             name = QLabel(stage_title)
             name.setObjectName("PipelineStageName")
@@ -330,8 +329,8 @@ class AutomatedPipelineProfilesWidget(QWidget):
         self.pipeline_activity_panel = QFrame()
         self.pipeline_activity_panel.setObjectName("PipelineActivityPanel")
         activity_layout = QVBoxLayout(self.pipeline_activity_panel)
-        activity_layout.setContentsMargins(0, 16, 0, 0)
-        activity_layout.setSpacing(10)
+        activity_layout.setContentsMargins(0, 8, 0, 0)
+        activity_layout.setSpacing(6)
         self.pipeline_current_stage_label = QLabel("Overall progress")
         self.pipeline_current_stage_label.setObjectName("PipelineCurrentStage")
         activity_layout.addWidget(self.pipeline_current_stage_label)
@@ -368,10 +367,6 @@ class AutomatedPipelineProfilesWidget(QWidget):
         self.open_knee_settings_button.clicked.connect(
             lambda _checked=False: self.manual_tool_requested.emit("knee_correction")
         )
-        self.manifest_upload_button.clicked.connect(self.profile_assets._choose_processing_manifest)
-        self.calibration_upload_button.clicked.connect(self.profile_assets._choose_calibration_map)
-        self.analysis_manifest_upload_button.clicked.connect(self.profile_assets._choose_analysis_manifest)
-        self.knee_manifest_upload_button.clicked.connect(self.profile_assets._choose_knee_manifest)
         self.include_gait_analysis_button.toggled.connect(self.profile_assets._profile_stage_options_changed)
         self.include_knee_correction_button.toggled.connect(self.profile_assets._profile_stage_options_changed)
         self.save_profile_button.clicked.connect(self.profiles._save_profile)
@@ -387,6 +382,9 @@ class AutomatedPipelineProfilesWidget(QWidget):
         self.run_history_button.clicked.connect(self.runs.show_run_history)
         self.resume_pipeline_button.clicked.connect(self.runs.resume_recent)
         self.open_pipeline_output_button.clicked.connect(self.runs._open_pipeline_output)
+        self.pipeline_open_preview_button.clicked.connect(self.reviews._open_selected_preview)
+        self.pipeline_component_tabs.currentChanged.connect(self.reviews._sync_preview_action)
+        self.pipeline_review_preview_stack.currentChanged.connect(self.reviews._sync_preview_action)
         self.pipeline_correct_labels_button.clicked.connect(self.reviews._open_label_correction)
         self.pipeline_approve_button.clicked.connect(self.reviews._approve_pipeline_review)
         self.pipeline_needs_changes_button.clicked.connect(self.reviews._reject_pipeline_review)
@@ -398,9 +396,11 @@ class AutomatedPipelineProfilesWidget(QWidget):
     def _apply_style(self) -> None:
         self.setStyleSheet(automated_pipeline_stylesheet())
         for progress, (_, icon_name) in zip(self.pipeline_stage_progress_bars, PIPELINE_STAGE_GRAPHICS, strict=True):
-            progress.set_center_icon(menu_icon(icon_name, theme.TEXT, 20))
-        self.open_profile_configuration_button.setIcon(menu_icon("paw-profiles", theme.PRIMARY_TEXT, 18))
-        self.run_pipeline_button.setIcon(menu_icon("paw-batch", theme.PRIMARY_TEXT, 18))
+            progress.set_center_icon(menu_icon(icon_name, theme.TEXT, 16))
+        self.open_profile_configuration_button.setIcon(menu_icon("paw-profiles", theme.PRIMARY_TEXT, 16))
+        self.open_profile_configuration_button.setIconSize(QSize(16, 16))
+        self.run_pipeline_button.setIcon(menu_icon("paw-batch", theme.PRIMARY_TEXT, 16))
+        self.run_pipeline_button.setIconSize(QSize(16, 16))
         surface_names = {
             "ProfileHeader",
             "MainAutomationMenu",
@@ -413,6 +413,7 @@ class AutomatedPipelineProfilesWidget(QWidget):
             if surface.graphicsEffect() is not None:
                 surface.setGraphicsEffect(None)
         icon_specs = (
+            (self.upload_videos_button, "plus", theme.PRIMARY_TEXT),
             (self.remove_videos_button, "trash", theme.STATUS_ERROR),
             (self.clear_videos_button, "clear", "#FFFFFF"),
             (self.back_to_automation_button, "arrow-left", theme.TEXT),
@@ -423,10 +424,6 @@ class AutomatedPipelineProfilesWidget(QWidget):
             (self.open_calibration_settings_button, "external", theme.PRIMARY),
             (self.open_gait_settings_button, "external", theme.PRIMARY),
             (self.open_knee_settings_button, "external", theme.PRIMARY),
-            (self.manifest_upload_button, "upload", theme.PRIMARY_TEXT),
-            (self.calibration_upload_button, "upload", theme.PRIMARY_TEXT),
-            (self.analysis_manifest_upload_button, "upload", theme.PRIMARY_TEXT),
-            (self.knee_manifest_upload_button, "upload", theme.PRIMARY_TEXT),
             (self.save_profile_button, "check", theme.PRIMARY_TEXT),
             (self.pipeline_change_settings_button, "sliders", theme.TEXT),
             (self.open_pipeline_output_button, "folder", theme.TEXT),

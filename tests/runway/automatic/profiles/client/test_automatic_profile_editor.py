@@ -397,10 +397,10 @@ def test_automation_menu_collects_supported_videos_without_running_pipeline(tmp_
     unsupported = tmp_path / "notes.txt"
     for path in (first_video, second_video, unsupported):
         path.write_bytes(b"fixture")
-    assert widget.upload_videos_button.isVisibleTo(widget.video_list)
+    assert widget.upload_videos_button.isVisibleTo(widget.video_panel)
     widget.queue._add_video_paths([first_video, second_video, unsupported, first_video])
     assert widget.video_list.count() == 2
-    assert widget.upload_videos_button.isHidden()
+    assert widget.upload_videos_button.isVisibleTo(widget.video_panel)
     assert widget.video_count_label.text() == "2 videos"
     assert widget.video_hover_card.isHidden()
     assert widget.run_pipeline_button.isEnabled()
@@ -409,7 +409,7 @@ def test_automation_menu_collects_supported_videos_without_running_pipeline(tmp_
     widget.queue._remove_selected_videos()
     assert widget.video_list.count() == 1
     widget.queue._clear_videos()
-    assert widget.upload_videos_button.isVisibleTo(widget.video_list)
+    assert widget.upload_videos_button.isVisibleTo(widget.video_panel)
     widget.close()
     app.processEvents()
 
@@ -654,8 +654,12 @@ def test_rejected_pipeline_check_opens_correct_settings_and_rechecks_on_resume(t
     assert widget._pipeline_demo_waiting_for_review == 0
     assert widget.pipeline_review_title.text() == "Review processed videos"
     assert not widget.pipeline_review_panel.isHidden()
+    assert widget.pipeline_review_description.isHidden()
     assert widget.pipeline_review_video_list.count() == 4
     assert "Regions:" in widget.pipeline_review_video_list.item(0).text()
+    widget.pipeline_open_preview_button.click()
+    assert widget._large_review_dialog is not None
+    widget._large_review_dialog.close()
     assert not widget.run_pipeline_button.isEnabled()
     widget.reviews._reject_pipeline_review()
     assert widget._pipeline_demo_blocked_stage == 0
@@ -664,6 +668,12 @@ def test_rejected_pipeline_check_opens_correct_settings_and_rechecks_on_resume(t
     assert widget.run_pipeline_button.text() == "Resume preview"
     widget.pipeline_change_settings_button.click()
     assert widget.workspace_stack.currentWidget() is widget.configuration_page
+    assert widget.configuration_scroll.verticalScrollBar().value() == 0
+    widget.configuration_section_buttons["analysis"].click()
+    assert widget.configuration_scroll.verticalScrollBar().value() == min(
+        widget.configuration_analysis_section.y(), widget.configuration_scroll.verticalScrollBar().maximum()
+    )
+    widget.configuration_section_buttons["stage"].click()
     assert widget.configuration_scroll.verticalScrollBar().value() == 0
     widget.back_to_automation_button.click()
     widget.run_pipeline_button.click()

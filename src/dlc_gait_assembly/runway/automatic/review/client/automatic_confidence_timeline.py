@@ -16,7 +16,7 @@ class ConfidenceTimeline(QSlider):
     def __init__(self):
         super().__init__(Qt.Horizontal)
         self.setLayoutDirection(Qt.LeftToRight)
-        self.setFixedHeight(94)
+        self.setFixedHeight(74)
         self.setAccessibleName("Recording timeline")
         self.setAccessibleDescription("Scrub through every frame with the mouse or arrow keys.")
         self.setToolTip("Click or drag to inspect any frame. Use the arrow keys to step one frame at a time.")
@@ -54,12 +54,17 @@ class ConfidenceTimeline(QSlider):
         plot = self._plot_rect()
         with QPainter(self) as painter:
             painter.setRenderHint(QPainter.Antialiasing)
-            painter.fillRect(plot, QColor(theme.SURFACE))
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(theme.PANEL))
+            painter.drawRoundedRect(plot, 3, 3)
+            painter.setBrush(Qt.NoBrush)
+            guide = QColor(theme.BORDER)
+            guide.setAlpha(120)
             for confidence in (1.0, 0.5, 0.0):
                 y = plot.bottom() - confidence * plot.height()
-                painter.setPen(QColor(theme.BORDER))
+                painter.setPen(guide)
                 painter.drawLine(QLineF(plot.left(), y, plot.right(), y))
-                painter.setPen(QColor(theme.CONNECTOR))
+                painter.setPen(QColor(theme.TEXT))
                 label = QRectF(0, y - 8, plot.left() - 6, 16)
                 painter.drawText(label, Qt.AlignRight | Qt.AlignVCenter, f"{confidence:.0%}")
 
@@ -79,7 +84,7 @@ class ConfidenceTimeline(QSlider):
                 start, end = "Frame 1", f"Frame {self._frame_count:,}"
                 if self._fps > 0:
                     start, end = "0 s", f"{(self._frame_count - 1) / self._fps:,.2f} s"
-                painter.setPen(QColor(theme.CONNECTOR))
+                painter.setPen(QColor(theme.TEXT))
                 painter.drawText(labels, Qt.AlignLeft | Qt.AlignVCenter, start)
                 if self._frame_count > 1:
                     painter.drawText(labels, Qt.AlignRight | Qt.AlignVCenter, end)
@@ -111,7 +116,17 @@ class ConfidenceTimeline(QSlider):
             QPointF(x, plot.bottom() - confidence * plot.height())
             for x, confidence in zip(np.linspace(plot.left(), plot.right(), len(scores)), scores, strict=True)
         ])
-        painter.setPen(QPen(color, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        if len(points) > 1:
+            area = QPolygonF(points)
+            area.append(QPointF(points[-1].x(), plot.bottom()))
+            area.append(QPointF(points[0].x(), plot.bottom()))
+            fill = QColor(color)
+            fill.setAlpha(28)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(fill)
+            painter.drawPolygon(area)
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(color, 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         if len(points) == 1:
             painter.drawPoint(points[0])
         else:
@@ -121,10 +136,10 @@ class ConfidenceTimeline(QSlider):
         offset = QStyle.sliderPositionFromValue(0, self.maximum(), self._current_frame, round(plot.width()))
         x = plot.left() + offset
         color = QColor(theme.PRIMARY)
-        painter.setPen(color)
+        painter.setPen(QPen(color, 1.5))
         painter.drawLine(QLineF(x, plot.top(), x, track_y))
         painter.setBrush(color)
-        painter.drawEllipse(QPointF(x, track_y), 4, 4)
+        painter.drawRoundedRect(QRectF(x - 3, track_y - 5, 6, 10), 2, 2)
         if self._scores is not None:
             y = plot.bottom() - self._scores[self._current_frame] * plot.height()
             painter.setPen(QColor(theme.SURFACE))

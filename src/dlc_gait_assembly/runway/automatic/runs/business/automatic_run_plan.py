@@ -40,7 +40,7 @@ class AutomaticRunPlan:
                 return "Knee correction disabled for this run"
             if not self.profile.knee_correction_enabled:
                 return "Knee correction excluded from this profile"
-            return "No knee correction manifest in the profile"
+            return "No saved knee correction settings in the profile"
         if stage in (AutomatedStage.STICKPLOT, AutomatedStage.GAIT_ANALYSIS):
             if not self.enable_gait_analysis:
                 return "Gait analysis disabled for this run"

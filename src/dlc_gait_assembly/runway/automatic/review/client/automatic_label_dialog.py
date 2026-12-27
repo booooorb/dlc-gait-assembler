@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import OrderedDict, defaultdict
 
 import numpy as np
-from PySide6.QtCore import QAbstractListModel, QEvent, QItemSelectionModel, QSignalBlocker, Qt
+from PySide6.QtCore import QAbstractListModel, QEvent, QItemSelectionModel, QSignalBlocker, QSize, Qt
 from PySide6.QtGui import QIcon, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QListView,
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QSpinBox,
+    QSplitter,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -35,8 +37,10 @@ from dlc_gait_assembly.runway.automatic.review.business.automatic_label_correcti
 )
 from dlc_gait_assembly.runway.automatic.review.client.automatic_confidence_timeline import ConfidenceTimeline
 from dlc_gait_assembly.runway.automatic.review.client.automatic_label_canvas import LabelCanvas, marker_color
+from dlc_gait_assembly.runway.automatic.review.client.automatic_review_styles import label_editor_stylesheet
 from dlc_gait_assembly.shared.client.qt_frame_conversion import rgb_array_to_qimage
 from dlc_gait_assembly.shared.client.theme import theme_application_state as theme
+from dlc_gait_assembly.shared.client.theme.theme_icon_provider import interface_icon
 
 
 class ReviewFrames(QAbstractListModel):
@@ -81,8 +85,10 @@ class LabelCorrectionDialog(QDialog):
     def __init__(self, parent, review, artifacts, media_access, preferred=None):
         super().__init__(parent)
         self.setWindowTitle("Correct DeepLabCut labels")
-        self.resize(1090, 730)
+        self.setObjectName("LabelCorrectionDialog")
+        self.resize(1180, 750)
         self.setMinimumWidth(820)
+        self.setStyleSheet(label_editor_stylesheet())
         self.review = review
         self.artifacts = artifacts
         self.media_access = media_access
@@ -127,20 +133,32 @@ class LabelCorrectionDialog(QDialog):
 
     def _build(self):
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
+
         recording_row = QHBoxLayout()
+        recording_row.setSpacing(6)
+        recording_row.addWidget(self._heading("Correct labels", "LabelEditorTitle"))
         self.recording = QComboBox()
         self.recording.setAccessibleName("Recording and region")
+        self.recording.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.recording.setMinimumContentsLength(20)
         for source in self.review.label_sources:
             self.recording.addItem(f"{source.region} · {source.video.name}")
         recording_label = QLabel("Recording")
+        recording_label.setObjectName("LabelEditorInfo")
         recording_label.setBuddy(self.recording)
         recording_row.addWidget(recording_label)
         recording_row.addWidget(self.recording, 1)
         layout.addLayout(recording_row)
 
-        body = QHBoxLayout()
-        side = QVBoxLayout()
-        side.addWidget(QLabel("Frames"))
+        body = QSplitter(Qt.Horizontal)
+        body.setObjectName("LabelEditorSplitter")
+        body.setHandleWidth(7)
+        body.setChildrenCollapsible(False)
+        frame_panel, side = self._panel("LabelEditorSidebar")
+        frame_panel.setMinimumWidth(170)
+        side.addWidget(self._heading("Frames"))
         self.filter = QComboBox()
         self.filter.addItems(self.FILTERS)
         if self.edits:
@@ -154,27 +172,35 @@ class LabelCorrectionDialog(QDialog):
             "when knee calibration is unavailable."
         )
         self.frame_summary = QLabel()
+        self.frame_summary.setObjectName("LabelEditorInfo")
         side.addWidget(self.frame_summary)
         self.frame_list = QListView()
         self.frame_list.setAccessibleName("Matching frames")
-        self.frame_list.setMaximumWidth(200)
         self.frame_list.setUniformItemSizes(True)
+        self.frame_list.setObjectName("LabelFrameList")
         self.frame_model = ReviewFrames(self)
         self.frame_list.setModel(self.frame_model)
         side.addWidget(self.frame_list, 1)
         self.show_all = self._button(side, "Show all frames", lambda: self.filter.setCurrentIndex(self.ALL_FRAMES))
         self.show_all.hide()
-        body.addLayout(side)
+        body.addWidget(frame_panel)
 
-        center = QVBoxLayout()
+        center_panel, center = self._panel("LabelEditorCanvasPanel", margins=0)
         tools = QHBoxLayout()
+        tools.setContentsMargins(7, 5, 7, 0)
+        tools.setSpacing(3)
         self.canvas = LabelCanvas(self)
         self.mode_group = QButtonGroup(self)
         self.mode_buttons = {}
-        for name, mode, key in (("Select", "select", "3"), ("Place", "add", "2"), ("Pan", "pan", "1")):
-            button = self._button(tools, f"{name}  {key}", lambda _checked=False, value=mode: self._set_mode(value))
+        for name, mode, key, icon in (
+            ("Select", "select", "3", "cursor"),
+            ("Place", "add", "2", "plus"),
+            ("Pan", "pan", "1", "hand"),
+        ):
+            button = self._button(tools, name, lambda _checked=False, value=mode: self._set_mode(value), icon=icon)
+            button.setObjectName("LabelModeButton")
+            button.setToolTip(f"{name} ({key})")
             button.setCheckable(True)
-            button.setStyleSheet(f"QPushButton:checked {{ background: {theme.SOFT}; border-color: {theme.TOOL_1}; }}")
             self.mode_group.addButton(button)
             button.setChecked(mode == "select")
             self.mode_buttons[ord(key)] = button
@@ -187,60 +213,53 @@ class LabelCorrectionDialog(QDialog):
         )
         self.trails_toggle.toggled.connect(self._update_trails)
         tools.addWidget(self.trails_toggle)
-        self.fit_button = self._button(tools, "Fit", self.canvas.fit_frame)
+        self.fit_button = self._button(tools, "Fit", self.canvas.fit_frame, icon="fit")
+        self.fit_button.setToolTip("Fit video to the canvas.")
         center.addLayout(tools)
         self.preview = QStackedWidget()
+        self.preview.setObjectName("LabelEditorPreview")
         self.preview.addWidget(self.canvas)
         self.empty_preview = QLabel()
+        self.empty_preview.setObjectName("LabelEditorEmpty")
         self.empty_preview.setAlignment(Qt.AlignCenter)
         self.empty_preview.setWordWrap(True)
         self.preview.addWidget(self.empty_preview)
         center.addWidget(self.preview, 1)
         navigation = QHBoxLayout()
-        self.previous = self._button(navigation, "← Previous frame", lambda: self._navigate(-1))
-        self.next = self._button(navigation, "Next frame →", lambda: self._navigate(1))
+        navigation.setContentsMargins(7, 0, 7, 5)
+        navigation.setSpacing(4)
+        self.previous = self._button(navigation, "", lambda: self._navigate(-1), icon="arrow-left")
+        self.next = self._button(navigation, "", lambda: self._navigate(1), icon="arrow-right")
+        self.previous.setAccessibleName("Previous frame")
+        self.next.setAccessibleName("Next frame")
         self.previous.setToolTip("Go back one video frame (Left arrow).")
         self.next.setToolTip("Go forward one video frame (Right arrow).")
-        navigation.addStretch()
-        center.addLayout(navigation)
-        timeline_row = QHBoxLayout()
-        timeline_label = QLabel("Scrub frames · Confidence")
-        self.confidence_mode = QComboBox()
-        self.confidence_mode.addItems(("Mean", "Min"))
-        self.confidence_mode.setAccessibleName("Timeline confidence metric")
-        self.confidence_mode.setToolTip("Show the mean or lowest model keypoint confidence for each frame.")
-        timeline_label.setBuddy(self.confidence_mode)
-        timeline_row.addWidget(timeline_label)
-        timeline_row.addStretch()
-        self.timeline_value = QLabel()
-        timeline_row.addWidget(self.timeline_value)
-        timeline_row.addWidget(self.confidence_mode)
-        center.addLayout(timeline_row)
-        self.timeline = ConfidenceTimeline()
-        center.addWidget(self.timeline)
         self.frame_status = QLabel()
+        self.frame_status.setObjectName("LabelEditorFrameInfo")
         self.frame_status.setWordWrap(True)
-        center.addWidget(self.frame_status)
-        self.tool_hint = QLabel()
-        self.tool_hint.setWordWrap(True)
-        center.addWidget(self.tool_hint)
-        body.addLayout(center, 1)
+        navigation.addWidget(self.frame_status, 1)
+        center.addLayout(navigation)
+        body.addWidget(center_panel)
 
-        markers = QVBoxLayout()
-        markers.addWidget(QLabel("Markers"))
+        marker_panel, markers = self._panel("LabelEditorSidebar")
+        marker_panel.setMinimumWidth(174)
+        markers.addWidget(self._heading("Markers"))
         legend = QLabel("● Automatic    ◆ Manual")
+        legend.setObjectName("LabelEditorInfo")
         legend.setToolTip("Circles show automatic labels. Diamonds show labels you edited or kept.")
         markers.addWidget(legend)
         self.marker_list = QListWidget()
-        self.marker_list.setMaximumWidth(200)
+        self.marker_list.setObjectName("LabelMarkerList")
         self.marker_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.marker_list.setAccessibleName("Frame markers")
         markers.addWidget(self.marker_list, 1)
         self.marker_status = QLabel()
+        self.marker_status.setObjectName("LabelEditorInfo")
         self.marker_status.setWordWrap(True)
         markers.addWidget(self.marker_status)
         clipboard_actions = QHBoxLayout()
-        self.copy_button = self._button(clipboard_actions, "Copy", self._copy)
+        clipboard_actions.setSpacing(4)
+        self.copy_button = self._button(clipboard_actions, "Copy", self._copy, icon="copy")
         self.paste_button = self._button(clipboard_actions, "Paste", self._paste)
         markers.addLayout(clipboard_actions)
         self.copy_previous_button = self._button(markers, "Use previous labels (P)", self._copy_previous)
@@ -249,15 +268,41 @@ class LabelCorrectionDialog(QDialog):
             "Use Undo to restore their current positions."
         )
         edit_actions = QHBoxLayout()
+        edit_actions.setSpacing(4)
         self.remove_button = self._button(edit_actions, "Remove", self._delete)
         self.undo_button = self._button(edit_actions, "Undo", self._undo)
         markers.addLayout(edit_actions)
-        self.keep_button = self._button(markers, "Keep visible labels", self._confirm_visible)
+        self.keep_button = self._button(markers, "Keep visible labels", self._confirm_visible, icon="check")
         self.keep_button.setToolTip("Mark all visible labels on this frame as reviewed.")
-        body.addLayout(markers)
-        layout.addLayout(body, 1)
+        body.addWidget(marker_panel)
+        body.setStretchFactor(0, 0)
+        body.setStretchFactor(1, 1)
+        body.setStretchFactor(2, 0)
+        body.setSizes([178, 800, 188])
+        layout.addWidget(body, 1)
+
+        timeline_panel, timeline_layout = self._panel("LabelEditorTimelinePanel")
+        timeline_layout.setSpacing(3)
+        timeline_row = QHBoxLayout()
+        timeline_label = self._heading("Confidence timeline")
+        self.confidence_mode = QComboBox()
+        self.confidence_mode.addItems(("Mean", "Min"))
+        self.confidence_mode.setAccessibleName("Timeline confidence metric")
+        self.confidence_mode.setToolTip("Show the mean or lowest model keypoint confidence for each frame.")
+        timeline_label.setBuddy(self.confidence_mode)
+        timeline_row.addWidget(timeline_label)
+        timeline_row.addStretch()
+        self.timeline_value = QLabel()
+        self.timeline_value.setObjectName("LabelEditorConfidence")
+        timeline_row.addWidget(self.timeline_value)
+        timeline_row.addWidget(self.confidence_mode)
+        timeline_layout.addLayout(timeline_row)
+        self.timeline = ConfidenceTimeline()
+        timeline_layout.addWidget(self.timeline)
+        layout.addWidget(timeline_panel)
 
         self.error = QLabel()
+        self.error.setObjectName("LabelEditorError")
         self.error.setWordWrap(True)
         self.error.setTextFormat(Qt.PlainText)
         self.error.hide()
@@ -265,9 +310,10 @@ class LabelCorrectionDialog(QDialog):
         if self.review.label_error:
             self._show_error(self.review.label_error)
 
-        self.check_panel = QWidget()
+        self.check_panel = QFrame()
+        self.check_panel.setObjectName("LabelEditorReviewPanel")
         check_layout = QHBoxLayout(self.check_panel)
-        check_layout.setContentsMargins(0, 0, 0, 0)
+        check_layout.setContentsMargins(8, 5, 8, 5)
         self.check_status = QLabel()
         self.check_status.setWordWrap(True)
         check_layout.addWidget(self.check_status, 1)
@@ -278,8 +324,9 @@ class LabelCorrectionDialog(QDialog):
 
         footer = QHBoxLayout()
         self.saved_status = QLabel()
-        footer.addWidget(self.saved_status)
-        footer.addStretch()
+        self.saved_status.setObjectName("LabelEditorInfo")
+        self.saved_status.setWordWrap(True)
+        footer.addWidget(self.saved_status, 1)
         self._button(footer, "Cancel", self.reject)
         self.frame_save = self._button(footer, "Save corrections", lambda: self._save(False))
         self.frame_save.setToolTip("Save the edits in this run so you can reopen them later.")
@@ -304,8 +351,26 @@ class LabelCorrectionDialog(QDialog):
         self.marker_list.currentItemChanged.connect(lambda *_: self._marker_selection())
         self._update_save()
 
-    def _button(self, layout, text, action):
+    @staticmethod
+    def _panel(name, margins=6):
+        panel = QFrame()
+        panel.setObjectName(name)
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(margins, margins, margins, margins)
+        layout.setSpacing(4)
+        return panel, layout
+
+    @staticmethod
+    def _heading(text, name="LabelEditorHeading"):
+        label = QLabel(text)
+        label.setObjectName(name)
+        return label
+
+    def _button(self, layout, text, action, *, icon=None):
         button = QPushButton(text)
+        if icon is not None:
+            button.setIcon(interface_icon(icon, theme.TEXT, size=16))
+            button.setIconSize(QSize(16, 16))
         button.setAutoDefault(False)
         button.setFocusPolicy(Qt.TabFocus)
         button.clicked.connect(action)
@@ -314,16 +379,17 @@ class LabelCorrectionDialog(QDialog):
 
     def _percentage(self, title, value, layout):
         container = QWidget()
-        row = QHBoxLayout(container)
+        row = QVBoxLayout(container)
         row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(3)
         label = QLabel(title)
+        label.setObjectName("LabelEditorInfo")
         spin = QSpinBox()
         spin.setRange(0, 100)
         spin.setSuffix("%")
         spin.setValue(value)
         label.setBuddy(spin)
         row.addWidget(label)
-        row.addStretch()
         row.addWidget(spin)
         layout.addWidget(container)
         return container, spin
@@ -529,7 +595,7 @@ class LabelCorrectionDialog(QDialog):
         with QSignalBlocker(self.marker_list):
             self.marker_list.clear()
             for index, marker in enumerate(self.columns):
-                item = QListWidgetItem(" / ".join(marker), self.marker_list)
+                item = QListWidgetItem(" / ".join(part.replace("_", " ") for part in marker), self.marker_list)
                 item.setData(Qt.UserRole, marker)
                 swatch = QPixmap(12, 12)
                 swatch.fill(Qt.transparent)
@@ -539,8 +605,9 @@ class LabelCorrectionDialog(QDialog):
                     painter.setBrush(marker_color(index))
                     painter.drawEllipse(1, 1, 10, 10)
                 item.setIcon(QIcon(swatch))
+                item.setToolTip(" / ".join(marker))
                 if marker not in self.model_markers.get((self.source.region, self.source.video), ()):
-                    item.setToolTip("Generated by knee correction. You can edit this marker in the batch output.")
+                    item.setToolTip(f"{' / '.join(marker)}\nGenerated by knee correction. You can edit this marker in the batch output.")
             if self.marker_list.count():
                 self.marker_list.setCurrentRow(0)
         self._marker_selection()
@@ -573,7 +640,8 @@ class LabelCorrectionDialog(QDialog):
 
     def _update_tool_hint(self):
         if self.frame is None:
-            self.tool_hint.clear()
+            self.canvas.setToolTip("")
+            self.canvas.setAccessibleDescription("")
             return
         if self.mode == "add" and self.active_marker:
             guidance = f"Click to place {' / '.join(self.active_marker)}."
@@ -581,7 +649,9 @@ class LabelCorrectionDialog(QDialog):
             guidance = "Drag to pan."
         else:
             guidance = "Drag a marker to move it. Shift-click or drag a box to select several."
-        self.tool_hint.setText(f"{guidance}  Scroll to zoom · Hold Space to pan")
+        hint = f"{guidance}  Scroll to zoom · Hold Space to pan"
+        self.canvas.setToolTip(hint)
+        self.canvas.setAccessibleDescription(hint)
 
     def _update_marker_actions(self, message=None):
         selected = self._selected()
@@ -596,7 +666,7 @@ class LabelCorrectionDialog(QDialog):
         self.copy_previous_button.setEnabled(showing_frame and self.frame > 0 and bool(selected))
         self.undo_button.setEnabled(bool(self.undo_stack))
         self.keep_button.setEnabled(bool(self.points))
-        status = f"{len(selected)} selected" if selected else "Select a marker"
+        status = f"{len(selected)} selected" if selected else ""
         self.marker_status.setText(message or (status if showing_frame else ""))
         self._update_tool_hint()
 
@@ -723,7 +793,7 @@ class LabelCorrectionDialog(QDialog):
         self.saved_status.setText(
             f"{count} frame{'s' if count != 1 else ''} ready to save"
             if count
-            else "Edit a marker or keep the visible labels."
+            else ""
         )
         self.frame_save.setEnabled(count > 0)
         self.can_fine_tune = any(
@@ -739,8 +809,7 @@ class LabelCorrectionDialog(QDialog):
             return
         total = sum(map(len, self.edited_frames.values()))
         checked = sum(map(len, self.checked_frames.values()))
-        message = "Inspect each frame before training." if checked < total else "Review complete."
-        self.check_status.setText(f"{checked:,} of {total:,} edited frames checked. {message}")
+        self.check_status.setText(f"{checked:,} of {total:,} edited frames checked")
         unchecked = self.frame in self.edited_frames.get(self.recording_key, ()) and (
             self.frame not in self.checked_frames[self.recording_key]
         )

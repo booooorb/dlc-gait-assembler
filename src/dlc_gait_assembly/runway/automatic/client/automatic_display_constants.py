@@ -8,6 +8,8 @@ PIPELINE_STAGES = tuple(spec.completion_label for spec in AUTOMATED_STAGE_SPECS)
 PIPELINE_STAGE_LABELS = tuple(spec.short_label for spec in AUTOMATED_STAGE_SPECS)
 PIPELINE_PREVIEW_MESSAGES = tuple(spec.preview_message for spec in AUTOMATED_STAGE_SPECS)
 PIPELINE_STAGE_ACTIVITY = tuple(spec.activity for spec in AUTOMATED_STAGE_SPECS)
+PIPELINE_STAGE_CARD_HEIGHT = 104
+PIPELINE_STAGE_RING_SIZE = 34
 RUN_PREVIEW_TOOLTIP = "Run the selected profile on the queued videos. With no complete profile or videos, this button opens the visual pipeline preview."
 STOP_PREVIEW_TOOLTIP = "Stop the pipeline walkthrough and return to the video queue. No files have been changed."
 PIPELINE_REVIEW_GATES = {
@@ -15,7 +17,7 @@ PIPELINE_REVIEW_GATES = {
         "title": "Review processed videos",
         "description": "Verify each crop. Double-click a video to enlarge it.",
         "preview": "Processed region-video previews appear here.",
-        "setting": "video processing manifest",
+        "setting": "video settings",
         "section": "video",
         "replay_stage": 0,
     },
@@ -31,7 +33,7 @@ PIPELINE_REVIEW_GATES = {
         "title": "Review stickplot",
         "description": "Verify the stickplot. Click to enlarge.",
         "preview": "The generated stickplot preview appears here.",
-        "setting": "gait analysis manifest",
+        "setting": "gait settings",
         "section": "analysis",
         "replay_stage": 4,
     },

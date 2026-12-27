@@ -65,6 +65,9 @@ class AutomaticRunHistoryDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         self.open_button = buttons.addButton("Open outputs", QDialogButtonBox.ActionRole)
         self.resume_button = buttons.addButton("Resume run", QDialogButtonBox.AcceptRole)
+        self.resume_button.setObjectName("PrimaryButton")
+        self.resume_button.setToolTip("Continue the selected run from its saved checkpoint.")
+        self.open_button.setToolTip("Open the output folder of the selected run.")
         for button in buttons.buttons():
             button.setAutoDefault(False)
         layout.addWidget(buttons)
@@ -112,9 +115,7 @@ class AutomaticRunHistoryDialog(QDialog):
         self.open_button.setEnabled(run is not None)
         self.resume_button.setEnabled(run is not None and run.can_resume)
         if run is None:
-            message = "No saved runs match your filter." if self.runs.count() else (
-                "Runs are saved automatically when you start automation."
-            )
+            message = "No saved runs match your filter." if self.runs.count() else "No saved runs"
             self.details.setPlainText(message)
             return
         details = []

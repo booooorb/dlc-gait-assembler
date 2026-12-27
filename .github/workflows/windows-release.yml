@@ -34,11 +34,26 @@ jobs:
         run: python -m pip install --upgrade pip build pytest
       - name: Build from the clean checkout
         run: python -m build --sdist --wheel
-      - name: Install the built wheel
+      - name: Upgrade the previous release to the built wheel
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $release = gh release view --repo $env:GITHUB_REPOSITORY --json tagName,assets | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $wheel = (Get-ChildItem dist/*.whl).FullName
-          python -m pip install $wheel
+          $candidateVersion = ((Split-Path $wheel -Leaf) -split "-")[1]
+          if ($release.tagName -ne "v$candidateVersion") {
+            $previousWheel = $release.assets | Where-Object { $_.name -like "*.whl" } | Select-Object -First 1
+            if (!$previousWheel) { throw "The previous release has no wheel to upgrade." }
+            gh release download $release.tagName --repo $env:GITHUB_REPOSITORY --pattern $previousWheel.name --dir $env:RUNNER_TEMP
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            python -m pip install --no-deps (Join-Path $env:RUNNER_TEMP $previousWheel.name)
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            python -I -c "import dlc_gait_assembly as app; assert 'v' + app.__version__ == '$($release.tagName)'"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          python -m pip install --upgrade $wheel
       - name: Open and verify the installed Windows interface
         run: python -I .github/scripts/verify_installed_ui.py --output release-screenshots
       - name: Check application behavior, DeepLabCut integration, and architecture on Windows

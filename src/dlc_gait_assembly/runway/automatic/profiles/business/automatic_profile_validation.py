@@ -38,15 +38,15 @@ def validate_profile_draft(draft: ProfileDraft, *, regions) -> ProfileDraft:
     if not clean_name:
         raise ValueError("Enter a profile name.")
     if draft.processing_manifest is None:
-        raise ValueError("Choose a video settings or processing manifest.")
+        raise ValueError("Configure and save video settings.")
     manifest = draft.processing_manifest
     calibration = draft.calibration_map if draft.calibration_map is not None else None
     analysis = draft.analysis_manifest if draft.analysis_manifest is not None else None
     knee = draft.knee_manifest if draft.knee_manifest is not None else None
     if draft.gait_analysis_enabled and analysis is None:
-        raise ValueError("Gait analysis is enabled but no gait analysis manifest was selected.")
+        raise ValueError("Gait analysis is enabled. Configure and save gait settings.")
     if draft.knee_correction_enabled and knee is None:
-        raise ValueError("Knee correction is enabled but no knee analysis manifest was selected.")
+        raise ValueError("Knee correction is enabled. Configure and save knee settings.")
     if not draft.gait_analysis_enabled:
         calibration = None
         analysis = None
@@ -54,7 +54,7 @@ def validate_profile_draft(draft: ProfileDraft, *, regions) -> ProfileDraft:
         knee = None
     models = {region: Path(draft.deeplabcut_models[region]) for region in regions if region in draft.deeplabcut_models}
     if set(models) != set(regions) or set(draft.deeplabcut_models) != set(regions):
-        raise ValueError("Choose exactly one DeepLabCut model for every region in the manifest.")
+        raise ValueError("Choose exactly one DeepLabCut model for every video region.")
     return replace(
         draft,
         name=clean_name,

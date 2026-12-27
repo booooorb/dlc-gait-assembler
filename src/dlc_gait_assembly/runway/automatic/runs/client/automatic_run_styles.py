@@ -7,8 +7,8 @@ AUTOMATIC_RUN_RULES = (
     background: {theme.PANEL};
     border: 1px solid {theme.BORDER};
     border-radius: 3px;
-    color: {theme.CONNECTOR};
-    font-size: 11px;
+    color: {theme.TEXT};
+    font-size: 13px;
     font-weight: 650;
     padding: 3px 7px;
 }
@@ -45,7 +45,7 @@ AUTOMATIC_RUN_RULES = (
         18,
         """QLabel#RunStatusLabel {
     color: {theme.TEXT};
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
 }
 """,
@@ -91,7 +91,14 @@ QLabel#RunReadinessBadge[readinessState="review"] {
     ),
     (
         25,
-        """QStackedWidget#AutomationInputStack {
+        """QSplitter#AutomaticRunSplitter::handle {
+    background: {theme.BORDER};
+    border-radius: 3px;
+}
+QSplitter#AutomaticRunSplitter::handle:hover {
+    background: {theme.PRIMARY};
+}
+QStackedWidget#AutomationInputStack {
     background: {theme.BACKGROUND};
     border: 0;
 }
@@ -143,10 +150,6 @@ QLabel#RunReadinessBadge[readinessState="review"] {
         """QProgressBar#PipelineStageProgress {
     background: transparent;
     border: 0;
-    min-width: 44px;
-    max-width: 44px;
-    min-height: 44px;
-    max-height: 44px;
 }
 """,
     ),
@@ -162,8 +165,8 @@ QLabel#RunReadinessBadge[readinessState="review"] {
     (
         33,
         """QLabel#PipelineStageStatus, QLabel#PipelineVideoProgress {
-    color: {theme.CONNECTOR};
-    font-size: 12px;
+    color: {theme.TEXT};
+    font-size: 13px;
 }
 """,
     ),
@@ -187,7 +190,7 @@ QLabel#RunReadinessBadge[readinessState="review"] {
     (
         36,
         """QLabel#PipelineStagePosition {
-    color: {theme.CONNECTOR};
+    color: {theme.TEXT};
     font-size: 14px;
 }
 """,
@@ -195,7 +198,7 @@ QLabel#RunReadinessBadge[readinessState="review"] {
     (
         37,
         """QProgressBar#PipelineProgressBar {
-    min-height: 28px;
+    min-height: 22px;
     text-align: center;
     font-weight: 650;
 }
@@ -224,7 +227,7 @@ QLabel#RunReadinessBadge[readinessState="review"] {
     border: 1px solid {theme.BORDER};
     border-radius: 2px;
     color: {theme.CANVAS_TEXT};
-    font-size: 11px;
+    font-size: 13px;
 }
 """,
     ),
@@ -232,7 +235,7 @@ QLabel#RunReadinessBadge[readinessState="review"] {
         50,
         """QLabel#VideoHoverName {
     color: {theme.TEXT};
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 650;
 }
 """,
@@ -240,8 +243,8 @@ QLabel#RunReadinessBadge[readinessState="review"] {
     (
         51,
         """QLabel#VideoHoverDetails {
-    color: {theme.CONNECTOR};
-    font-size: 10px;
+    color: {theme.TEXT};
+    font-size: 13px;
 }
 """,
     ),
@@ -252,7 +255,7 @@ QLabel#RunReadinessBadge[readinessState="review"] {
     border: 2px dashed {theme.BORDER};
     border-radius: 5px;
     color: {theme.TEXT};
-    padding: 8px;
+    padding: 5px;
     outline: 0;
 }
 """,
@@ -278,7 +281,7 @@ QLabel#RunReadinessBadge[readinessState="review"] {
     background: {theme.SURFACE};
     border: 0;
     border-bottom: 1px solid {theme.BORDER};
-    padding: 9px 10px;
+    padding: 5px 8px;
 }
 """,
     ),
@@ -297,8 +300,8 @@ QLabel#RunReadinessBadge[readinessState="review"] {
     border: 1px solid {theme.BORDER};
     border-radius: 4px;
     color: {theme.CANVAS_TEXT};
-    font-size: 12px;
-    padding: 12px;
+    font-size: 13px;
+    padding: 8px;
     selection-background-color: {theme.PANEL};
     selection-color: {theme.TEXT};
 }
@@ -310,8 +313,8 @@ QLabel#RunReadinessBadge[readinessState="review"] {
     background: transparent;
     border: 0;
     border-radius: 0;
-    color: {theme.CONNECTOR};
-    font-size: 11px;
+    color: {theme.TEXT};
+    font-size: 13px;
     font-weight: 650;
     padding: 2px 0;
 }
@@ -347,10 +350,8 @@ QLabel#PipelineLogState[logState="complete"] {
     background: {theme.PRIMARY};
     border-color: {theme.PRIMARY};
     color: {theme.PRIMARY_TEXT};
-    font-size: 14px;
     font-weight: 700;
-    min-width: 160px;
-    padding: 9px 16px;
+    padding: 4px 10px;
 }
 """,
     ),

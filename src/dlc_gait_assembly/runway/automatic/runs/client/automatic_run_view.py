@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QPlainTextEdit,
     QPushButton,
+    QSplitter,
     QStackedWidget,
     QVBoxLayout,
 )
@@ -20,21 +21,25 @@ from dlc_gait_assembly.shared.client.theme.theme_font_loader import (
 )
 
 
-def build_automatic_run_workspace(self, automation_content, automation_layout):
+def build_automatic_run_workspace(self, automation_layout):
     video_panel = QFrame()
     video_panel.setObjectName("VideoDropPanel")
     video_layout = QVBoxLayout(video_panel)
-    video_layout.setContentsMargins(14, 12, 14, 14)
-    video_layout.setSpacing(10)
+    video_layout.setContentsMargins(8, 8, 8, 8)
+    video_layout.setSpacing(6)
     video_toolbar = QHBoxLayout()
-    video_toolbar.setSpacing(8)
-    videos_title = QLabel("Videos")
+    video_toolbar.setSpacing(6)
+    videos_title = QLabel("Video queue")
     videos_title.setObjectName("AutomationPanelTitle")
     video_toolbar.addWidget(videos_title)
     self.video_count_label = QLabel("0 videos")
     self.video_count_label.setObjectName("VideoCountLabel")
     video_toolbar.addWidget(self.video_count_label)
     video_toolbar.addStretch(1)
+    self.upload_videos_button = QPushButton("Add videos")
+    self.upload_videos_button.setObjectName("AddVideosButton")
+    self.upload_videos_button.setToolTip("Add source videos to the queue, or drop them directly into the list.")
+    video_toolbar.addWidget(self.upload_videos_button)
     self.remove_videos_button = QPushButton("Remove")
     self.remove_videos_button.setObjectName("RemoveButton")
     self.remove_videos_button.setEnabled(False)
@@ -48,7 +53,6 @@ def build_automatic_run_workspace(self, automation_content, automation_layout):
     video_layout.addLayout(video_toolbar)
     self.video_list = VideoDropList()
     self.video_list.setObjectName("AutomationVideoDropList")
-    self.upload_videos_button = self.video_list.add_videos_button
     self.video_list.setAccessibleDescription(
         "Drop source videos here or choose Add videos. Hover over a queued video to play a preview, or double-click to open the expanded preview."
     )
@@ -56,12 +60,12 @@ def build_automatic_run_workspace(self, automation_content, automation_layout):
         "Queued source videos. Hover over a row for a quick preview, double-click it for a larger viewer, or select rows before choosing Remove."
     )
     self.video_list.setSelectionMode(QListWidget.ExtendedSelection)
-    self.video_list.setMinimumHeight(280)
+    self.video_list.setMinimumHeight(200)
     video_layout.addWidget(self.video_list, 1)
     self.video_hover_card = QFrame(self.video_list.viewport())
     self.video_hover_card.setObjectName("VideoHoverCard")
     self.video_hover_card.setAttribute(Qt.WA_TransparentForMouseEvents)
-    self.video_hover_card.setFixedSize(276, 206)
+    self.video_hover_card.setFixedSize(276, 226)
     hover_layout = QVBoxLayout(self.video_hover_card)
     hover_layout.setContentsMargins(8, 8, 8, 8)
     hover_layout.setSpacing(5)
@@ -73,8 +77,9 @@ def build_automatic_run_workspace(self, automation_content, automation_layout):
     self.video_hover_name = QLabel()
     self.video_hover_name.setObjectName("VideoHoverName")
     hover_layout.addWidget(self.video_hover_name)
-    self.video_hover_details = QLabel("Double-click for expanded preview")
+    self.video_hover_details = QLabel()
     self.video_hover_details.setObjectName("VideoHoverDetails")
+    self.video_hover_details.setWordWrap(True)
     hover_layout.addWidget(self.video_hover_details)
     self.video_hover_card.hide()
     self.video_panel = video_panel
@@ -84,14 +89,18 @@ def build_automatic_run_workspace(self, automation_content, automation_layout):
     self.automation_input_stack.addWidget(self.video_panel)
     self.automation_input_stack.addWidget(self.pipeline_status_panel)
     self.automation_input_stack.setCurrentWidget(self.video_panel)
-    automation_content.addWidget(self.automation_input_stack, 3)
+    self.automation_splitter = QSplitter(Qt.Horizontal)
+    self.automation_splitter.setObjectName("AutomaticRunSplitter")
+    self.automation_splitter.setChildrenCollapsible(False)
+    self.automation_splitter.setHandleWidth(6)
+    self.automation_splitter.addWidget(self.automation_input_stack)
     console_panel = QFrame()
     console_panel.setObjectName("AutomationConsolePanel")
     console_layout = QVBoxLayout(console_panel)
-    console_layout.setContentsMargins(14, 12, 14, 14)
-    console_layout.setSpacing(10)
+    console_layout.setContentsMargins(8, 8, 8, 8)
+    console_layout.setSpacing(6)
     console_header = QHBoxLayout()
-    console_header.setSpacing(8)
+    console_header.setSpacing(6)
     console_title = QLabel("Activity")
     console_title.setObjectName("AutomationPanelTitle")
     console_header.addWidget(console_title)
@@ -112,10 +121,14 @@ def build_automatic_run_workspace(self, automation_content, automation_layout):
         "Read-only activity log for the current automation preview, including stage progress, review pauses, and errors."
     )
     console_layout.addWidget(self.automation_console, 1)
-    automation_content.addWidget(console_panel, 2)
+    console_panel.setMinimumWidth(200)
+    self.automation_splitter.addWidget(console_panel)
+    self.automation_splitter.setStretchFactor(0, 2)
+    self.automation_splitter.setStretchFactor(1, 1)
+    self.automation_splitter.setSizes([800, 320])
     self.automation_console_panel = console_panel
     self._automation_input_default_minimum_height = self.automation_input_stack.minimumHeight()
     self._automation_input_default_maximum_height = self.automation_input_stack.maximumHeight()
     self._automation_console_default_minimum_height = console_panel.minimumHeight()
     self._automation_console_default_maximum_height = console_panel.maximumHeight()
-    automation_layout.addLayout(automation_content, 1)
+    automation_layout.addWidget(self.automation_splitter, 1)

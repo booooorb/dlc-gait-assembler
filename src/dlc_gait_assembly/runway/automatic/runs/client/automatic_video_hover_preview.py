@@ -77,7 +77,7 @@ class AutomaticVideoHoverPreview:
         display_name = path.name if len(path.name) <= 36 else f"{path.stem[:29]}…{path.suffix}"
         self.view.video_hover_name.setText(display_name)
         self.view.video_hover_name.setToolTip(str(path))
-        self.view.video_hover_details.setText("Double-click for expanded preview")
+        self.view.video_hover_details.clear()
         viewport = self.view.video_list.viewport()
         item_rect = self.view.video_list.visualItemRect(item)
         margin = 8

@@ -50,7 +50,7 @@ QLabel#ProfileConfigurationTitle, QLabel#ProfileStageTitle {
         5,
         """QLabel#AutomatedProfileDescription, QLabel#ProfileStageDescription,
 QLabel#DetectedRegionsLabel, QLabel#ModelsPlaceholder, QLabel#ProfileStatusLabel {
-    color: {theme.CONNECTOR};
+    color: {theme.TEXT};
     font-size: 13px;
 }
 """,
@@ -75,7 +75,7 @@ QLabel#DetectedRegionsLabel, QLabel#ModelsPlaceholder, QLabel#ProfileStatusLabel
     (
         8,
         """QLabel#ProfileReadinessValue {
-    color: {theme.CONNECTOR};
+    color: {theme.TEXT};
     font-size: 13px;
     font-weight: 650;
 }
@@ -98,7 +98,7 @@ QLabel#DetectedRegionsLabel, QLabel#ModelsPlaceholder, QLabel#ProfileStatusLabel
     (
         11,
         """QLabel#ProfileReadinessValue[readinessState="optional"] {
-    color: {theme.CONNECTOR};
+    color: {theme.TEXT};
 }
 """,
     ),
@@ -117,8 +117,8 @@ QLabel#DetectedRegionsLabel, QLabel#ModelsPlaceholder, QLabel#ProfileStatusLabel
     background: transparent;
     border: 0;
     border-radius: 0;
-    color: {theme.CONNECTOR};
-    font-size: 11px;
+    color: {theme.TEXT};
+    font-size: 13px;
     font-weight: 650;
     padding: 2px 0;
 }
@@ -146,9 +146,9 @@ QLabel#DetectedRegionsLabel, QLabel#ModelsPlaceholder, QLabel#ProfileStatusLabel
     background: {theme.BACKGROUND};
     border: 1px solid {theme.BORDER};
     border-radius: 2px;
-    color: {theme.CONNECTOR};
-    font-size: 12px;
-    padding: 4px 6px;
+    color: {theme.TEXT};
+    font-size: 13px;
+    padding: 3px 6px;
 }
 """,
     ),
@@ -156,7 +156,7 @@ QLabel#DetectedRegionsLabel, QLabel#ModelsPlaceholder, QLabel#ProfileStatusLabel
         77,
         """QLabel#AssetPath:disabled {
     background: {theme.PANEL};
-    color: {theme.BORDER};
+    color: {theme.TEXT};
 }
 """,
     ),
@@ -167,8 +167,6 @@ QLabel#DetectedRegionsLabel, QLabel#ModelsPlaceholder, QLabel#ProfileStatusLabel
     border: 1px solid {theme.PRIMARY};
     color: {theme.PRIMARY_TEXT};
     font-weight: 700;
-    min-height: 22px;
-    padding: 6px 11px;
 }
 """,
     ),
@@ -188,8 +186,6 @@ QLabel#DetectedRegionsLabel, QLabel#ModelsPlaceholder, QLabel#ProfileStatusLabel
     border: 1px solid {theme.TOOL_1};
     color: {theme.TOOL_1};
     font-weight: 650;
-    min-height: 22px;
-    padding: 6px 9px;
 }
 """,
     ),
@@ -215,8 +211,6 @@ QLabel#DetectedRegionsLabel, QLabel#ModelsPlaceholder, QLabel#ProfileStatusLabel
         83,
         """QPushButton#DeleteProfileButton {
     font-weight: 650;
-    min-height: 22px;
-    padding: 6px 9px;
 }
 """,
     ),
@@ -254,7 +248,7 @@ QLabel#DetectedRegionsLabel, QLabel#ModelsPlaceholder, QLabel#ProfileStatusLabel
     background: {theme.SOFT};
     border-color: {theme.PRIMARY};
     color: {theme.PRIMARY};
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 650;
 }
 """,
@@ -269,29 +263,8 @@ QLabel#DetectedRegionsLabel, QLabel#ModelsPlaceholder, QLabel#ProfileStatusLabel
 """,
     ),
     (
-        90,
-        """QPushButton#ProfileUploadButton {
-    background: {theme.PRIMARY};
-    border-color: {theme.PRIMARY};
-    color: {theme.PRIMARY_TEXT};
-    font-size: 11px;
-    font-weight: 650;
-}
-""",
-    ),
-    (
-        91,
-        """QPushButton#ProfileUploadButton:hover {
-    background: {theme.SOFT};
-    border-color: {theme.TEXT};
-    color: {theme.TEXT};
-}
-""",
-    ),
-    (
         92,
-        """QPushButton#OpenManualToolButton:disabled,
-QPushButton#ProfileUploadButton:disabled {
+        """QPushButton#OpenManualToolButton:disabled {
     background: {theme.PANEL};
     border-color: {theme.BORDER};
     color: {theme.CONNECTOR};

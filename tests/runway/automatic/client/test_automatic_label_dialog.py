@@ -175,7 +175,7 @@ def test_edit_move_copy_remove_and_restore_markers_with_filtered_frames(labels):
         canvas.setFocus()
         QTest.keyClick(canvas, Qt.Key_2)
         assert canvas._mode == "add"
-        assert dialog.tool_hint.text().startswith("Click to place knee.")
+        assert dialog.canvas.accessibleDescription().startswith("Click to place knee.")
         QTest.keyClick(canvas, Qt.Key_1)
         assert canvas._mode == "pan"
         dialog.tune_save.click()

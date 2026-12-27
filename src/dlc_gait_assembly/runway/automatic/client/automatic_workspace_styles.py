@@ -13,6 +13,14 @@ AUTOMATIC_WORKSPACE_RULES = (
     font-size: 15px;
     font-weight: 700;
 }
+QPushButton {
+    min-height: 18px;
+    padding: 4px 8px;
+}
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
+    min-height: 18px;
+    padding: 3px 6px;
+}
 """,
     ),
 )

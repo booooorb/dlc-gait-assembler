@@ -11,7 +11,7 @@ from dlc_gait_assembly.runway.automatic.runs.business.automatic_run_contracts im
 def execute_knee_correction(run, progress_callback: ProgressCallback | None) -> None:
     if run.profile.knee_manifest is None:
         if progress_callback is not None:
-            progress_callback(1, 1, "No knee manifest; using DeepLabCut coordinates")
+            progress_callback(1, 1, "No saved knee settings. Using DeepLabCut coordinates.")
         return
     settings = run.storage.knee_settings(run.profile.knee_manifest)
     pair_jobs = []

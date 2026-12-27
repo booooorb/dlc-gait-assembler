@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QPainter
-from PySide6.QtWidgets import QFileDialog, QListWidget, QListWidgetItem, QPushButton
+from PySide6.QtWidgets import QFileDialog, QListWidget, QListWidgetItem
 
 import dlc_gait_assembly.shared.client.theme.theme_application_state as theme
 from dlc_gait_assembly.shared.business.media_access_contracts import VIDEO_EXTENSIONS
-from dlc_gait_assembly.shared.client.theme.theme_icon_provider import interface_icon
 
 
 class AutomaticVideoQueue:
@@ -89,7 +88,6 @@ class AutomaticVideoQueue:
 
     def _sync_video_actions(self) -> None:
         has_videos = bool(self.view._video_paths)
-        self.view.video_list.set_empty_action_visible(not has_videos)
         self.view.remove_videos_button.setEnabled(bool(self.view.video_list.selectedItems()))
         self.view.clear_videos_button.setEnabled(has_videos)
 
@@ -104,31 +102,6 @@ class VideoDropList(QListWidget):
         self.setDragDropMode(QListWidget.DropOnly)
         self.setMouseTracking(True)
         self.setProperty("dropActive", False)
-        self.add_videos_button = QPushButton("Add videos", self.viewport())
-        self.add_videos_button.setObjectName("AddVideosButton")
-        self.add_videos_button.setIcon(interface_icon("document", theme.PRIMARY_TEXT))
-        self.add_videos_button.setIconSize(QSize(16, 16))
-        self.add_videos_button.setToolTip(
-            "Add one or more source videos to the queue. Supported video files can also be dragged into this area; adding a video does not modify it."
-        )
-        self._position_empty_action()
-
-    def set_empty_action_visible(self, visible: bool) -> None:
-        self.add_videos_button.setVisible(visible)
-        if visible:
-            self.add_videos_button.raise_()
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._position_empty_action()
-
-    def _position_empty_action(self) -> None:
-        hint = self.add_videos_button.sizeHint()
-        width = max(126, hint.width())
-        height = max(38, hint.height())
-        x = max(8, (self.viewport().width() - width) // 2)
-        y = max(20, self.viewport().height() // 2 - 70)
-        self.add_videos_button.setGeometry(x, y, width, height)
 
     def leaveEvent(self, event) -> None:
         self.pointer_left.emit()
@@ -172,25 +145,12 @@ class VideoDropList(QListWidget):
         painter = QPainter(self.viewport())
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         bounds = self.viewport().rect()
-        action_bottom = self.add_videos_button.geometry().bottom()
         title_font = painter.font()
         title_font.setPointSizeF(14.0)
         title_font.setBold(True)
         painter.setFont(title_font)
         painter.setPen(QColor(theme.TEXT))
-        painter.drawText(
-            bounds.adjusted(24, action_bottom + 16, -24, -24), Qt.AlignHCenter | Qt.AlignTop, "Drop videos here"
-        )
-        helper_font = painter.font()
-        helper_font.setPointSizeF(11.0)
-        helper_font.setBold(False)
-        painter.setFont(helper_font)
-        painter.setPen(QColor(theme.CONNECTOR))
-        painter.drawText(
-            bounds.adjusted(44, action_bottom + 43, -44, -20),
-            Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap,
-            "or drag files anywhere into this area",
-        )
+        painter.drawText(bounds.adjusted(24, 24, -24, -24), Qt.AlignCenter, "Drop videos here")
 
     def _set_drop_active(self, active: bool) -> None:
         if self.property("dropActive") is bool(active):

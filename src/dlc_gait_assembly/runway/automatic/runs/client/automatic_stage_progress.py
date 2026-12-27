@@ -5,7 +5,9 @@ from __future__ import annotations
 from dlc_gait_assembly.runway.automatic.client.automatic_display_constants import (
     PIPELINE_REVIEW_GATES,
     PIPELINE_STAGE_ACTIVITY,
+    PIPELINE_STAGE_CARD_HEIGHT,
     PIPELINE_STAGE_LABELS,
+    PIPELINE_STAGE_RING_SIZE,
 )
 
 
@@ -101,10 +103,11 @@ class AutomaticStageProgress:
             )
         ]
         self.view._pipeline_stage_emphasis_targets = [
-            (138, 50) if index == active_stage else (120, 40) for index in range(len(self.view.pipeline_stage_cards))
+            (PIPELINE_STAGE_CARD_HEIGHT + 8, PIPELINE_STAGE_RING_SIZE + 4)
+            if index == active_stage
+            else (PIPELINE_STAGE_CARD_HEIGHT, PIPELINE_STAGE_RING_SIZE)
+            for index in range(len(self.view.pipeline_stage_cards))
         ]
-        if active_stage is None:
-            self.view._pipeline_stage_emphasis_targets = [(128, 44) for _card in self.view.pipeline_stage_cards]
         self.view._pipeline_stage_emphasis_timer.start()
 
     def _advance_pipeline_stage_emphasis(self) -> None:

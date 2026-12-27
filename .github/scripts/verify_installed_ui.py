@@ -23,7 +23,7 @@ def main():
         os.environ["DLC_GAIT_WORKSPACE"] = str(Path(temporary) / "workspace")
         from PySide6.QtCore import QSettings
         from PySide6.QtTest import QTest
-        from PySide6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication, QPushButton
 
         import dlc_gait_assembly
         from dlc_gait_assembly.app.app_bootstrap import apply_theme_mode, create_main_window
@@ -66,6 +66,23 @@ def main():
         assert page.settings_tabs.tabText(page.settings_tabs.indexOf(page.mapping_tab)) == "Labels"
         assert window.grab().save(str(output / "windows-gait-analysis.png"))
         assert window.workflows.save()
+
+        window.resize(1100, 640)
+        window.routes._show_automated_pipeline()
+        QTest.qWait(200)
+        automatic = window.workflows.automatic
+        assert window.height() == 640
+        assert automatic.upload_videos_button.isVisible()
+        assert automatic.upload_videos_button.height() <= 30
+        assert automatic.run_pipeline_button.isVisible()
+        assert automatic.run_pipeline_button.height() <= 30
+        assert window.grab().save(str(output / "windows-automatic-queue.png"))
+        automatic.open_profile_configuration_button.click()
+        QTest.qWait(200)
+        assert automatic.open_video_settings_button.isVisible()
+        assert automatic.open_video_settings_button.height() <= 30
+        assert not automatic.findChildren(QPushButton, "ProfileUploadButton")
+        assert window.grab().save(str(output / "windows-automatic-settings.png"))
         assert window.close()
         app.processEvents()
 

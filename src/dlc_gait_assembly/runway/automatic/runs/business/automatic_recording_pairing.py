@@ -35,7 +35,7 @@ def view_regions(regions: tuple[str, ...]) -> dict[str, str]:
     invalid = [role for (role, names) in matches.items() if len(names) != 1]
     if invalid:
         raise ValueError(
-            "Multi side view requires exactly one crop region named for each view: left, right, and bottom. Rename the regions in the video settings manifest."
+            "Multi side view requires exactly one crop region named for each view: left, right, and bottom. Rename the regions in Video settings and save the workflow."
         )
     return {role: names[0] for (role, names) in matches.items()}
 

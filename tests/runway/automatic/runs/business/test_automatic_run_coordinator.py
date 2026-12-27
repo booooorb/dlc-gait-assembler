@@ -796,7 +796,7 @@ def test_pipeline_run_rejects_incomplete_inputs_before_creating_outputs(tmp_path
         deeplabcut_models={},
         gait_analysis_enabled=False,
     )
-    with pytest.raises(ValueError, match="video settings manifest"):
+    with pytest.raises(ValueError, match="Configure and save video settings"):
         create_automatic_run(
             incomplete,
             [video],
@@ -813,7 +813,7 @@ def test_pipeline_run_rejects_incomplete_inputs_before_creating_outputs(tmp_path
         deeplabcut_models={},
         gait_analysis_enabled=False,
     )
-    with pytest.raises(FileNotFoundError, match="Video settings manifest no longer exists"):
+    with pytest.raises(FileNotFoundError, match="Saved video settings no longer exist"):
         create_automatic_run(
             stale,
             [video],

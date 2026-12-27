@@ -158,6 +158,40 @@ def interface_icon(name: str, color: str, *, size: int = 18) -> QIcon:
         painter.drawLine(QPointF(15.0, 9.0), QPointF(3.2, 9.0))
         painter.drawLine(QPointF(3.2, 9.0), QPointF(8.0, 4.2))
         painter.drawLine(QPointF(3.2, 9.0), QPointF(8.0, 13.8))
+    elif name == "arrow-right":
+        painter.drawLine(QPointF(3.0, 9.0), QPointF(14.8, 9.0))
+        painter.drawLine(QPointF(14.8, 9.0), QPointF(10.0, 4.2))
+        painter.drawLine(QPointF(14.8, 9.0), QPointF(10.0, 13.8))
+    elif name == "cursor":
+        path = QPainterPath()
+        path.moveTo(4.0, 2.0)
+        path.lineTo(14.6, 10.2)
+        path.lineTo(9.6, 10.4)
+        path.lineTo(7.0, 15.5)
+        path.closeSubpath()
+        painter.drawPath(path)
+    elif name == "hand":
+        path = QPainterPath()
+        path.moveTo(5.0, 11.0)
+        path.lineTo(3.0, 8.0)
+        path.cubicTo(2.1, 6.6, 4.1, 5.7, 5.2, 7.0)
+        path.lineTo(7.0, 9.0)
+        path.lineTo(7.0, 3.8)
+        path.cubicTo(7.0, 1.9, 9.3, 1.9, 9.3, 3.8)
+        path.lineTo(9.3, 7.3)
+        path.lineTo(9.3, 3.1)
+        path.cubicTo(9.3, 1.5, 11.5, 1.5, 11.5, 3.1)
+        path.lineTo(11.5, 7.3)
+        path.lineTo(11.5, 4.5)
+        path.cubicTo(11.5, 3.0, 13.6, 3.0, 13.6, 4.5)
+        path.lineTo(13.6, 8.0)
+        path.cubicTo(13.6, 6.1, 15.4, 6.1, 15.4, 8.0)
+        path.lineTo(15.4, 11.0)
+        path.cubicTo(15.4, 17.0, 8.4, 17.2, 5.0, 11.0)
+        painter.drawPath(path)
+    elif name == "fit":
+        for x, y, dx, dy in ((3, 3, 1, 1), (15, 3, -1, 1), (3, 15, 1, -1), (15, 15, -1, -1)):
+            painter.drawPolyline((QPointF(x + 4 * dx, y), QPointF(x, y), QPointF(x, y + 4 * dy)))
     elif name == "sliders":
         for y, knob_x in ((4.0, 6.0), (9.0, 12.0), (14.0, 8.5)):
             painter.drawLine(QPointF(2.5, y), QPointF(15.5, y))

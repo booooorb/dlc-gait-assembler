@@ -11,7 +11,7 @@ def build_automatic_profile_list(self, configuration_layout):
     configuration_toolbar = QFrame()
     configuration_toolbar.setObjectName("ProfileConfigurationToolbar")
     toolbar_layout = QHBoxLayout(configuration_toolbar)
-    toolbar_layout.setContentsMargins(12, 10, 12, 10)
+    toolbar_layout.setContentsMargins(8, 6, 8, 6)
     self.back_to_automation_button = QPushButton("Back to automation")
     self.back_to_automation_button.setObjectName("BackToAutomationButton")
     self.back_to_automation_button.setToolTip(
@@ -26,8 +26,8 @@ def build_automatic_profile_list(self, configuration_layout):
     management = QFrame()
     management.setObjectName("ProfileManagementPanel")
     management_layout = QHBoxLayout(management)
-    management_layout.setContentsMargins(12, 10, 12, 10)
-    management_layout.setSpacing(8)
+    management_layout.setContentsMargins(8, 6, 8, 6)
+    management_layout.setSpacing(6)
     self.new_profile_button = QPushButton("New profile")
     self.new_profile_button.setObjectName("NewProfileButton")
     self.new_profile_button.setToolTip(

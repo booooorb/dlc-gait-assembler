@@ -98,26 +98,10 @@ class WorkflowProfileController:
         for label in self.automatic._automation_header.findChildren(QLabel):
             if label.text() == "Profile":
                 label.hide()
-        for name in ("manifest_upload_button", "calibration_upload_button", "analysis_manifest_upload_button", "knee_manifest_upload_button"):
-            getattr(self.automatic, name).hide()
         self.automatic.open_profile_configuration_button.setText("Automation settings")
-        for name, text, tooltip in (
-            ("open_video_settings_button", "Video settings", "Edit video regions, trimming and enhancements, then save the workflow."),
-            ("open_calibration_settings_button", "Calibration", "Edit the calibration used by this workflow."),
-            ("open_gait_settings_button", "Gait settings", "Edit gait analysis settings, then save the workflow."),
-            ("open_knee_settings_button", "Knee settings", "Automation uses the Left tab in Knee Correction."),
-        ):
-            button = getattr(self.automatic, name)
-            button.setText(text)
-            button.setToolTip(tooltip)
         for label in self.automatic.findChildren(QLabel):
-            replacements = {
-                "Manage automated profiles": "Automation settings",
-                "Gait analysis manifest": "Gait settings",
-                "Knee analysis manifest": "Knee settings",
-            }
-            if label.text() in replacements:
-                label.setText(replacements[label.text()])
+            if label.text() == "Manage automated profiles":
+                label.setText("Automation settings")
 
     def _build_bar(self):
         self.bar = QFrame()

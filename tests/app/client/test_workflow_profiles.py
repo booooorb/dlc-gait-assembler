@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QFileDialog, QFrame, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QComboBox, QFileDialog, QFrame, QInputDialog, QMessageBox, QPushButton
 
 from dlc_gait_assembly.app.app_bootstrap import build_tool_specs, create_main_menu
 from dlc_gait_assembly.app.client.app_shell_window import MainWindow
@@ -241,6 +241,10 @@ def test_video_regions_and_incomplete_knee_settings_survive_reopening(window):
     assert window.workflows.save()
     profile_id = window.workflows.active.id
     assert window.workflows.active.processing_manifest is not None
+    automation = window.workflows.automatic
+    assert automation.manifest_path_label.text() == "Saved"
+    assert automation.profile_state.regions == ("Left",)
+    assert not automation.findChildren(QPushButton, "ProfileUploadButton")
     window.workflows.close_profile()
     window.workflows.open_profile(profile_id, restore_files=False)
     window.routes._open_tool("video_processing")
@@ -424,6 +428,9 @@ def test_workflow_manifests_stay_hidden_when_switching_analysis_modes(window):
         view.workflow_combo.setCurrentIndex(index)
         assert view.saved_settings_box.isHidden()
         assert view.export_manifest_button.isHidden()
+    assert window.workflows.save()
+    assert window.workflows.automatic.analysis_manifest_path_label.text() == "Saved"
+    assert not window.workflows.automatic.findChildren(QPushButton, "ProfileUploadButton")
 
 
 def test_incomplete_gait_settings_are_saved_without_reusing_a_previous_run_configuration(window):
@@ -724,7 +731,7 @@ def test_automation_stage_switches_save_without_a_separate_button(window):
     gait = widget.include_gait_analysis_button
     knee = widget.include_knee_correction_button
     assert gait.isVisible() and knee.isVisible()
-    assert gait.geometry().bottom() < knee.geometry().top()
+    assert gait.geometry().right() < knee.geometry().left()
     for switch in (gait, knee):
         assert switch.width() >= switch.sizeHint().width()
         switch.click()

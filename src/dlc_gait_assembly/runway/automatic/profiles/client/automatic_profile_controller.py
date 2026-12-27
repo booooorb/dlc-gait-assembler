@@ -128,7 +128,7 @@ class AutomaticProfileController:
         self.view.delete_profile_button.setEnabled(False)
         self.view.duplicate_profile_button.setEnabled(False)
         self.view.save_profile_button.setText("Save new profile")
-        self.view.status_label.setText("Open Video settings to start.")
+        self.view.status_label.clear()
         self.view.profile_state.saved_snapshot = self._snapshot()
 
     def _load_profile(self, profile: AutomatedPipelineProfile) -> None:
@@ -166,7 +166,7 @@ class AutomaticProfileController:
         self.view.delete_profile_button.setEnabled(True)
         self.view.duplicate_profile_button.setEnabled(True)
         self.view.save_profile_button.setText("Save changes")
-        self.view.status_label.setText(f'Editing "{profile.name}".')
+        self.view.status_label.clear()
 
     def _save_profile(self) -> None:
         workflow = getattr(self.view, "workflow_controller", None)
@@ -178,7 +178,7 @@ class AutomaticProfileController:
             QMessageBox.warning(self.view, "Profile name required", "Enter a name for this profile.")
             return
         if self.view.profile_state.manifest_source is None:
-            QMessageBox.warning(self.view, "Manifest required", "Choose a processing manifest in Video settings.")
+            QMessageBox.warning(self.view, "Video settings required", "Configure Video settings and save the workflow.")
             return
         missing_models = [
             region
@@ -196,12 +196,12 @@ class AutomaticProfileController:
         knee_enabled = self.view.include_knee_correction_button.isChecked()
         if gait_enabled and self.view.profile_state.analysis_manifest_source is None:
             QMessageBox.warning(
-                self.view, "Analysis manifest required", "Choose a gait analysis manifest in Gait settings."
+                self.view, "Gait settings required", "Configure Gait settings and save the workflow."
             )
             return
         if knee_enabled and self.view.profile_state.knee_manifest_source is None:
             QMessageBox.warning(
-                self.view, "Knee manifest required", "Upload a knee analysis manifest or turn off Knee correction."
+                self.view, "Knee settings required", "Configure Knee settings and save the workflow, or turn off Knee correction."
             )
             return
         if self.view.profile_state.current_profile_id is not None:
@@ -230,7 +230,7 @@ class AutomaticProfileController:
             return
         self._refresh_profiles(profile.id)
         self.view.profiles_changed.emit(profile.id)
-        self.view.status_label.setText(f'Profile "{profile.name}" saved. No pipeline was started.')
+        self.view.status_label.setText(f'Profile "{profile.name}" saved.')
 
     def _delete_profile(self) -> None:
         if self.view.profile_state.current_profile_id is None:

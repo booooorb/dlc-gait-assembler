@@ -29,6 +29,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
+    QPushButton,
 )
 
 
@@ -53,6 +54,7 @@ def test_automation_menus_keep_guidance_in_control_tooltips():
     assert not widget.findChildren(QLabel, "AutomatedProfileDescription")
     assert not widget.findChildren(QLabel, "ProfileStageDescription")
     assert not widget.findChildren(QLabel, "ProfileStageTitle")
+    assert not widget.findChildren(QPushButton, "ProfileUploadButton")
     assert widget.automation_console.toPlainText() == ""
     assert widget.run_readiness_label.isHidden()
     assert widget.pipeline_log_state.isHidden()
@@ -75,11 +77,12 @@ def test_automation_menus_keep_guidance_in_control_tooltips():
         widget.configuration_profile_selector,
         widget.profile_name,
         widget.delete_profile_button,
-        widget.manifest_upload_button,
-        widget.calibration_upload_button,
-        widget.analysis_manifest_upload_button,
-        widget.knee_manifest_upload_button,
+        widget.open_video_settings_button,
+        widget.open_calibration_settings_button,
+        widget.open_gait_settings_button,
+        widget.open_knee_settings_button,
         widget.save_profile_button,
+        widget.pipeline_open_preview_button,
         widget.pipeline_review_video_list,
         widget.pipeline_component_tabs,
         widget.pipeline_change_settings_button,
@@ -102,8 +105,8 @@ def test_automated_workspace_has_clear_input_activity_and_run_hierarchy(tmp_path
     assert widget.run_status_bar.objectName() == "RunStatusBar"
     assert widget.upload_videos_button.text() == "Add videos"
     assert not widget.upload_videos_button.icon().isNull()
-    assert widget.upload_videos_button.parent() is widget.video_list.viewport()
-    assert widget.upload_videos_button.isVisibleTo(widget.video_list)
+    assert widget.upload_videos_button.parent() is widget.video_panel
+    assert widget.upload_videos_button.isVisibleTo(widget.video_panel)
     assert widget.duplicate_profile_button.parentWidget().objectName() == "ProfileManagementPanel"
     assert not widget.remove_videos_button.icon().isNull()
     assert not widget.clear_videos_button.icon().isNull()
@@ -184,6 +187,7 @@ def test_pipeline_stickplot_preserves_aspect_ratio_and_opens_on_click():
     assert widget._pipeline_stickplot_path.name == "stickplot.svg"
     assert widget.pipeline_review_layout.stretch(0) == 2
     assert widget.pipeline_review_layout.stretch(1) == 1
+    assert widget.pipeline_open_preview_button.isEnabled()
     svg_text = widget._pipeline_stickplot_path.read_text(encoding="utf-8")
     assert "matplotlib.axis_1" in svg_text
     assert "Demo stickplot preview" not in svg_text
@@ -199,6 +203,10 @@ def test_pipeline_stickplot_preserves_aspect_ratio_and_opens_on_click():
     assert widget._large_review_dialog.image_loaded
     assert widget._large_review_dialog.preview._source_svg_data is not None
     widget._large_review_dialog.close()
+    widget.pipeline_open_preview_button.click()
+    assert widget._large_review_dialog is not None
+    assert widget._large_review_dialog.image_loaded
+    widget._large_review_dialog.close()
     widget.close()
     app.processEvents()
 
@@ -209,5 +217,5 @@ def test_automatic_surface_split_preserves_flat_stylesheet_cascade():
 
     assert (
         hashlib.sha256(AUTOMATED_PIPELINE_QSS.encode()).hexdigest()
-        == "b4a8b244e16ce8ff8867b9284024ea72df6dfe841145a3ebd60b336748982ddb"
+        == "8b38ab3b227ea554c1a036b527dc195551eddf35de4981151482af7e162223f7"
     )

@@ -29,7 +29,8 @@ class AutomaticReviewController:
         self.view._pipeline_demo_waiting_for_review = stage_index
         self.view.stage_progress._set_pipeline_overview_compact(True)
         self.view.pipeline_review_title.setText(str(gate["title"]))
-        description = str(gate["description"])
+        self.view.pipeline_review_title.setToolTip(str(gate["description"]))
+        description = ""
         if artifacts is not None and artifacts.label_error:
             description = "Fine-tuning stopped. Open Correct labels to view the error, retry, or save frame corrections."
         elif artifacts is not None and artifacts.label_draft:
@@ -37,7 +38,9 @@ class AutomaticReviewController:
             frames = "frame" if count == 1 else "frames"
             description = f"Corrections to {count:,} {frames} saved. Reopen Correct labels to edit or fine-tune."
         self.view.pipeline_review_description.setText(description)
+        self.view.pipeline_review_description.setVisible(bool(description))
         self._populate_pipeline_review_preview(stage_index, artifacts)
+        self._sync_preview_action()
         self.view.pipeline_correct_labels_button.setVisible(bool(artifacts and artifacts.label_sources))
         self.view.pipeline_change_settings_button.hide()
         self.view.pipeline_needs_changes_button.show()
@@ -70,13 +73,32 @@ class AutomaticReviewController:
         self.view.runs._set_run_readiness("Review required", "review")
         self.view.run_log._append_console(f"[Manual check] {gate['title']}. Pipeline paused.")
 
+    def _current_preview_list(self) -> QListWidget | None:
+        preview = self.view.pipeline_review_preview_stack.currentWidget()
+        if preview is self.view.pipeline_component_tabs:
+            preview = self.view.pipeline_component_tabs.currentWidget()
+        return preview if isinstance(preview, QListWidget) else None
+
+    def _sync_preview_action(self) -> None:
+        preview = self.view.pipeline_review_preview_stack.currentWidget()
+        videos = self._current_preview_list()
+        self.view.pipeline_open_preview_button.setEnabled(
+            preview is self.view.pipeline_stickplot_preview or bool(videos is not None and videos.count())
+        )
+
+    def _open_selected_preview(self) -> None:
+        if self.view.pipeline_review_preview_stack.currentWidget() is self.view.pipeline_stickplot_preview:
+            self.view.review_stickplot._open_large_stickplot_preview()
+            return
+        videos = self._current_preview_list()
+        if videos is not None and videos.count():
+            if videos.currentItem() is None:
+                videos.setCurrentRow(0)
+            self.view.review_video._open_pipeline_review_video(videos.currentItem())
+
     def _populate_pipeline_review_preview(self, stage_index: int, artifacts: StageReview | None = None) -> None:
-        if stage_index == 4:
-            self.view.pipeline_review_layout.setStretch(0, 2)
-            self.view.pipeline_review_layout.setStretch(1, 1)
-        else:
-            self.view.pipeline_review_layout.setStretch(0, 1)
-            self.view.pipeline_review_layout.setStretch(1, 2)
+        self.view.pipeline_review_layout.setStretch(0, 2)
+        self.view.pipeline_review_layout.setStretch(1, 1)
         if artifacts is not None:
             self._populate_real_pipeline_review_preview(stage_index, artifacts)
             return
@@ -204,10 +226,10 @@ class AutomaticReviewController:
 
     def _processing_enhancement_summary(self) -> str:
         if self.view.profile_state.manifest_source is None:
-            return "manifest settings"
+            return "saved settings"
         enhancements = self.view.review_artifacts.processing_enhancements(self.view.profile_state.manifest_source)
         if enhancements is None:
-            return "manifest settings"
+            return "saved settings"
         neutral_one = {"contrast", "saturation", "gamma"}
         active = []
         for name, value in enhancements.items():
@@ -293,6 +315,7 @@ class AutomaticReviewController:
             if real_review else
             f"Update the {gate['setting']}. Resuming will replay the preceding stage and show this preview check again."
         )
+        self.view.pipeline_review_description.show()
         self.view.pipeline_change_settings_button.setText(f"Open {gate['setting']}")
         self.view.pipeline_change_settings_button.show()
         self.view.pipeline_needs_changes_button.hide()
